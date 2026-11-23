@@ -1,4 +1,5 @@
 import os
+import hashlib
 from pathlib import Path
 import runpy
 import shutil
@@ -84,11 +85,110 @@ class KeybindTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(Path(self.globals["CONFIG"]).read_bytes(), original)
 
+    def test_comments_and_quoted_braces_do_not_hide_bindings(self):
+        config = Path(self.globals["CONFIG"])
+        config.write_text(
+            'binds {\n // } harmless comment\n /* { nested /* } */ comment */\n'
+            ' Mod+A { spawn "echo" "}"; }\n'
+            ' /- Mod+X { spawn "kitty"; }\n'
+            ' Mod+B { spawn "nautilus"; }\n}\n'
+        )
+        self.assertEqual(
+            [b["key_spec"] for b in self.api["parse_file"](config)], ["Mod+A", "Mod+B"],
+        )
+
+    def test_multiline_binding_can_be_edited_and_replaced_without_losing_actions(self):
+        config = Path(self.globals["CONFIG"])
+        config.write_text(
+            'binds {\n Mod+A {\n   spawn "kitty";\n }\n'
+            ' Mod+B {\n   spawn "nautilus";\n }\n}\n'
+        )
+        binds = self.api["parse_file"](config)
+        self.assertEqual(len(binds), 2)
+        with patch("subprocess.run", side_effect=self.safe_run):
+            ok, message = self.api["apply_edit"](binds[0]["line_no"], "Mod+B")
+        self.assertTrue(ok, message)
+        remaining = self.api["parse_file"](config)
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0]["norm_spec"], "Mod+B")
+        self.assertIn('"kitty"', remaining[0]["action"])
+        self.assertIn('"nautilus"', config.read_text())
+
+    def test_raw_strings_do_not_change_parser_depth(self):
+        config = Path(self.globals["CONFIG"])
+        config.write_text('binds {\n Mod+A { spawn "echo" r#"}"#; }\n Mod+B { quit; }\n}\n')
+        self.assertEqual(len(self.api["parse_file"](config)), 2)
+
+    def test_stale_overlay_revision_cannot_edit_a_different_binding(self):
+        config = Path(self.globals["CONFIG"])
+        revision = hashlib.sha256(config.read_bytes()).hexdigest()
+        config.write_text("// externally edited\n" + config.read_text())
+        before = config.read_bytes()
+        with patch("subprocess.run", side_effect=self.safe_run):
+            ok, message = self.api["apply_edit"](
+                self.terminal["line_no"], "Mod+Alt+T", expected_revision=revision,
+            )
+        self.assertFalse(ok)
+        self.assertIn("changed", message)
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_crlf_config_can_be_edited_without_false_stale_detection(self):
+        config = Path(self.globals["CONFIG"])
+        config.write_bytes(config.read_bytes().replace(b"\n", b"\r\n"))
+        revision = hashlib.sha256(config.read_bytes()).hexdigest()
+        with patch("subprocess.run", side_effect=self.safe_run):
+            ok, message = self.api["apply_edit"](
+                self.terminal["line_no"], "Mod+Alt+T", expected_revision=revision,
+            )
+        self.assertTrue(ok, message)
+        self.assertIn(b"\r\n", config.read_bytes())
+        binds = self.api["parse_file"](config)
+        terminal = next(b for b in binds if '"kitty"' in b["action"])
+        self.assertEqual(terminal["norm_spec"], "Mod+Alt+T")
+
+    def test_commented_include_cannot_bypass_staged_validation(self):
+        main = Path(self.globals["NIRI_CONFIG"])
+        main.write_text(main.read_text().replace(
+            'include "keybinds.kdl"',
+            '/*\ninclude "keybinds.kdl"\n*/\ninclude "other.kdl"',
+        ))
+        shutil.copy2(self.globals["CONFIG"], self.path / "other.kdl")
+        before = Path(self.globals["CONFIG"]).read_bytes()
+        with patch("subprocess.run", side_effect=self.safe_run):
+            ok, _ = self.api["apply_edit"](self.terminal["line_no"], "Mod+NotARealKeysym123")
+        self.assertFalse(ok)
+        self.assertEqual(Path(self.globals["CONFIG"]).read_bytes(), before)
+
+    def test_invalid_staged_config_does_not_replace_the_live_config(self):
+        home = self.path / "home"
+        live = home / ".config/niri"
+        live.mkdir(parents=True)
+        (live / "config.kdl").write_text("valuable live configuration")
+        script = """
+            source modules/06-desktop-config.sh
+            step_header() { :; }
+            step_info() { :; }
+            step_success() { :; }
+            step_error() { :; }
+            niri() { return 1; }
+            run_desktop_config
+        """
+        result = subprocess.run(
+            ["bash", "-c", script], cwd=ROOT, env={**os.environ, "HOME": str(home)},
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((live / "config.kdl").read_text(), "valuable live configuration")
+
     def test_defaults_have_no_personal_paths_or_monitor_ids(self):
         text = (ROOT / "configs/noctalia/settings.toml").read_text()
         self.assertNotIn("/home/apex", text)
         self.assertNotIn("eDP-1", text)
         self.assertIn("eva-crimson-temple.jpg", text)
+        settings = tomllib.loads(text)
+        companion = tomllib.loads((ROOT / "configs/noctalia/noctalia-integration.toml").read_text())
+        self.assertEqual(settings["theme"]["source"], companion["theme"]["source"])
+        self.assertEqual(settings["theme"]["wallpaper_scheme"], companion["theme"]["wallpaper_scheme"])
         manager = (ROOT / "bin/eva-keybinds-manager").read_text()
         self.assertNotIn("/run/media/apex", manager)
 

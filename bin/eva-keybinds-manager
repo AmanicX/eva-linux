@@ -13,11 +13,11 @@ import sys
 import os
 import re
 import json
-import shlex
 import shutil
 import argparse
 import subprocess
 import tempfile
+import hashlib
 
 CONFIG = os.path.expanduser(os.environ.get("KEYBINDS_CONFIG", "~/.config/niri/keybinds.kdl"))
 OUT = os.path.expanduser(os.environ.get("KEYBINDS_OUT", "~/.config/quickshell/keybinds/keybinds.json"))
@@ -127,9 +127,6 @@ def key_caps(spec):
     last = parts[-1]
     caps.append(KEY_DISPLAY_MAP.get(last, last.upper() if len(last) == 1 else last))
     return caps
-
-BIND_RE = re.compile(r"^\s*([^\s{]+)\s+(.*?)\{\s*(.*?)\s*;?\s*\}\s*$")
-TITLE_RE = re.compile(r'hotkey-overlay-title="((?:[^"\\]|\\.)*)"')
 
 ACTION_DESCRIPTIONS = {
     "close-window": "Close focused window",
@@ -269,59 +266,159 @@ def classify_action(key_spec, action_name, args, title):
 
 # ---------------------------------------------------------------- Parse Keybinds File
 
+def kdl_tokens(text):
+    """Lex structure without treating braces inside comments/strings as syntax."""
+    tokens = []
+    i = 0
+    while i < len(text):
+        start = i
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+        elif text.startswith("/*", i):
+            depth = 1
+            i += 2
+            while i < len(text) and depth:
+                if text.startswith("/*", i):
+                    depth += 1
+                    i += 2
+                elif text.startswith("*/", i):
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            if depth:
+                raise ValueError("Unterminated KDL comment")
+        elif text[i] in " \t\r":
+            i += 1
+        elif text.startswith("\\\n", i):
+            i += 2
+        elif text.startswith("/-", i):
+            tokens.append(("/-", i, i + 2, "symbol"))
+            i += 2
+        else:
+            raw = re.match(r'(?:r(#+)|r|(#+))"', text[i:])
+            if raw or text[i] == '"':
+                if raw:
+                    prefix = raw.group(0)
+                    closing = '"' + (raw.group(1) or raw.group(2) or "")
+                    value_start = i + len(prefix)
+                    end = text.find(closing, value_start)
+                    if end < 0:
+                        raise ValueError("Unterminated KDL raw string")
+                    value = text[value_start:end]
+                    i = end + len(closing)
+                else:
+                    i += 1
+                    while i < len(text):
+                        if text[i] == "\\":
+                            i += 2
+                        elif text[i] == '"':
+                            i += 1
+                            break
+                        else:
+                            i += 1
+                    else:
+                        raise ValueError("Unterminated KDL string")
+                    try:
+                        value = json.loads(text[start:i])
+                    except ValueError as error:
+                        raise ValueError("Unsupported KDL string escape; edit this binding manually") from error
+                tokens.append((value, start, i, "string"))
+            elif text[i] in "{};=\n":
+                tokens.append((text[i], i, i + 1, "symbol"))
+                i += 1
+            else:
+                while i < len(text) and text[i] not in ' \t\r\n{};="' and not any(
+                    text.startswith(marker, i) for marker in ("//", "/*", "/-")
+                ):
+                    i += 1
+                if i == start:
+                    raise ValueError("Unsupported KDL syntax; edit the configuration manually")
+                tokens.append((text[start:i], start, i, "word"))
+    return tokens
+
+
+def kdl_nodes(tokens, index=0, nested=False):
+    nodes = []
+    while index < len(tokens):
+        token = tokens[index]
+        if token[3] == "symbol" and token[0] in ("\n", ";"):
+            index += 1
+            continue
+        if token[3] == "symbol" and token[0] == "}":
+            if not nested:
+                raise ValueError("Unexpected KDL closing brace")
+            return nodes, index + 1
+        disabled = token[3] == "symbol" and token[0] == "/-"
+        if disabled:
+            index += 1
+            if index >= len(tokens):
+                raise ValueError("Incomplete disabled KDL node")
+            token = tokens[index]
+        if token[3] not in ("word", "string"):
+            raise ValueError("Unsupported KDL node syntax")
+        index += 1
+        header = []
+        while index < len(tokens) and not (
+            tokens[index][3] == "symbol" and tokens[index][0] in ("{", "}", "\n", ";")
+        ):
+            header.append(tokens[index])
+            index += 1
+        children = []
+        opening = None
+        end = header[-1][2] if header else token[2]
+        if index < len(tokens) and tokens[index][3] == "symbol" and tokens[index][0] == "{":
+            opening = tokens[index]
+            children, index = kdl_nodes(tokens, index + 1, nested=True)
+            end = tokens[index - 1][2]
+        node = dict(name=token, header=header, children=children, opening=opening, end=end)
+        if not disabled:
+            nodes.append(node)
+    if nested:
+        raise ValueError("Unclosed KDL node")
+    return nodes, index
+
+
 def parse_file(path):
-    binds = []
-    in_binds = False
-    depth = 0
     if not os.path.exists(path):
         return []
+    with open(path, encoding="utf-8") as source:
+        text = source.read()
+    return parse_bindings(text)
 
-    with open(path, encoding="utf-8") as f:
-        for line_no, raw in enumerate(f, 1):
-            line = raw.strip()
-            if not in_binds:
-                if re.match(r"^\s*binds\s*\{", line):
-                    in_binds = True
-                    depth = line.count("{") - line.count("}")
-                continue
-            depth += line.count("{") - line.count("}")
-            if depth <= 0:
-                in_binds = False
-                continue
-            if line.startswith("//") or line.startswith("/-"):
-                continue
-            m = BIND_RE.match(line)
-            if not m:
-                continue
-            key_spec, props, action = m.groups()
-            try:
-                tokens = shlex.split(action)
-            except Exception:
-                tokens = action.split()
-            if not tokens:
-                continue
-            title_m = TITLE_RE.search(props)
-            title = title_m.group(1) if title_m else ""
+
+def parse_bindings(text):
+    roots, _ = kdl_nodes(kdl_tokens(text))
+    binds = []
+    for container in roots:
+        if container["name"][0] != "binds":
+            continue
+        for node in container["children"]:
+            if not node["opening"] or not node["children"]:
+                raise ValueError("Unsupported binding syntax; edit it manually")
+            key_spec, key_start, key_end, _ = node["name"]
+            action_node = node["children"][0]
+            action_name = action_node["name"][0]
+            args = [token[0] for token in action_node["header"]]
+            title = ""
+            header = node["header"]
+            for i in range(len(header) - 2):
+                if header[i][0] == "hotkey-overlay-title" and header[i + 1][0] == "=":
+                    title = header[i + 2][0]
+            line_no = text.count("\n", 0, key_start) + 1
             norm_spec = normalize_key_spec(key_spec)
             caps = key_caps(norm_spec)
-            display = " + ".join(caps)
-            desc = human_description(tokens[0], tokens[1:], title)
-            category = classify_action(key_spec, tokens[0], tokens[1:], desc)
-
+            description = human_description(action_name, args, title)
             binds.append({
-                "id": f"bind_{line_no}",
-                "line_no": line_no,
-                "raw_line": raw,
-                "key_spec": key_spec,
-                "norm_spec": norm_spec,
-                "caps": caps,
-                "display": display,
-                "props": props.strip(),
-                "action": action.strip(),
-                "action_name": tokens[0],
-                "args": tokens[1:],
-                "title": desc,
-                "category": category,
+                "id": f"bind_{key_start}", "line_no": line_no,
+                "key_start": key_start, "key_end": key_end, "node_end": node["end"],
+                "raw_line": text[key_start:node["end"]], "key_spec": key_spec,
+                "norm_spec": norm_spec, "caps": caps, "display": " + ".join(caps),
+                "props": text[key_end:node["opening"][1]].strip(),
+                "action": text[action_node["name"][1]:action_node["end"]].strip(),
+                "action_name": action_name, "args": args, "title": description,
+                "category": classify_action(key_spec, action_name, args, description),
                 "editable": not ("WheelScroll" in key_spec or "TouchpadScroll" in key_spec),
             })
     return binds
@@ -449,22 +546,29 @@ def atomic_write(path, text):
             os.remove(temporary)
 
 
-def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None):
+def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None, expected_revision=None):
     """Validate a staged edit, then save only the user's selected config."""
     if not os.path.exists(CONFIG):
         return False, f"Config file not found: {CONFIG}"
 
     # Read live file
-    with open(CONFIG, "r", encoding="utf-8") as f:
+    with open(CONFIG, "r", encoding="utf-8", newline="") as f:
         lines = f.readlines()
+    original = "".join(lines)
+    if expected_revision is not None and hashlib.sha256(original.encode()).hexdigest() != expected_revision:
+        return False, "Config changed since the overlay was opened; reopen it and retry"
 
     if target_line_no < 1 or target_line_no > len(lines):
         return False, f"Invalid line number {target_line_no}"
     if not re.fullmatch(r"[A-Za-z0-9_]+(?:\+[A-Za-z0-9_]+)*", new_spec):
         return False, "Invalid key specification"
-    binds = parse_file(CONFIG)
-    if not any(b["line_no"] == target_line_no for b in binds):
+    binds = parse_bindings(original)
+    targets = [b for b in binds if b["line_no"] == target_line_no]
+    if len(targets) != 1:
         return False, "Target line is not an editable binding"
+    target = targets[0]
+    if not target["editable"]:
+        return False, "This binding must be edited manually"
     conflict = check_conflict(binds, new_spec, target_line_no)
     if mode not in ("replace", "swap"):
         return False, "Unknown conflict resolution mode"
@@ -473,34 +577,19 @@ def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None):
     ):
         return False, "The conflicting shortcut changed; check it again before swapping"
 
-    # Target line modification
-    target_idx = target_line_no - 1
-    t_line = lines[target_idx]
-    m = re.match(r"^(\s*)([^\s{]+)(\s+.*?)$", t_line)
-    if not m:
-        return False, f"Could not match binding syntax on line {target_line_no}"
-
-    indent, old_key, rest = m.groups()
     new_norm = normalize_key_spec(new_spec)
-    newline = "\n" if t_line.endswith("\n") else ""
-    new_line = f"{indent}{new_norm}{rest}{newline}"
-
-    test_lines = list(lines)
-    test_lines[target_idx] = new_line
-    if mode == "replace" and conflict["conflict"]:
-        conflict_idx = conflict["conflicting_line_no"] - 1
-        test_lines[conflict_idx] = "// Replaced by Eva keybind editor: " + lines[conflict_idx]
-
-    if mode == "swap" and swap_line_no is not None:
-        if swap_line_no < 1 or swap_line_no > len(lines):
-            return False, f"Invalid swap line number {swap_line_no}"
-        s_idx = swap_line_no - 1
-        s_line = lines[s_idx]
-        sm = re.match(r"^(\s*)([^\s{]+)(\s+.*?)$", s_line)
-        if sm:
-            s_indent, _, s_rest = sm.groups()
-            s_newline = "\n" if s_line.endswith("\n") else ""
-            test_lines[s_idx] = f"{s_indent}{old_key}{s_rest}{s_newline}"
+    edits = [(target["key_start"], target["key_end"], new_norm)]
+    if conflict["conflict"]:
+        other = next(b for b in binds if b["line_no"] == conflict["conflicting_line_no"])
+        if mode == "swap":
+            edits.append((other["key_start"], other["key_end"], target["key_spec"]))
+        else:
+            # KDL's node-disabling prefix handles whole multiline bindings.
+            edits.append((other["key_start"], other["key_start"], "/- "))
+    staged = original
+    for start, end, replacement in sorted(edits, reverse=True):
+        staged = staged[:start] + replacement + staged[end:]
+    test_lines = staged.splitlines(keepends=True)
 
     # Write test file in the SAME directory so relative includes succeed
     config_dir = os.path.dirname(CONFIG)
@@ -516,13 +605,19 @@ def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None):
         with open(NIRI_CONFIG, "r", encoding="utf-8") as f:
             main_cfg = f.read()
 
-        main_cfg_test = re.sub(
-            r'(?m)^(\s*include\s+)"keybinds\.kdl"',
-            lambda match: f'{match.group(1)}"{os.path.basename(test_keybinds_path)}"',
-            main_cfg,
-        )
-        if main_cfg_test == main_cfg:
+        main_nodes, _ = kdl_nodes(kdl_tokens(main_cfg))
+        includes = [
+            node["header"][0] for node in main_nodes
+            if node["name"][0] == "include" and len(node["header"]) == 1
+            and node["header"][0][0] == "keybinds.kdl"
+        ]
+        if len(includes) != 1:
             return False, 'Main config must include "keybinds.kdl" for sandbox validation'
+        include = includes[0]
+        main_cfg_test = (
+            main_cfg[:include[1]] + json.dumps(os.path.basename(test_keybinds_path))
+            + main_cfg[include[2]:]
+        )
         with open(test_main_path, "w", encoding="utf-8") as f:
             f.write(main_cfg_test)
 
@@ -533,7 +628,7 @@ def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None):
             return False, err_msg
 
         # Refuse to overwrite edits made by another editor during validation.
-        with open(CONFIG, encoding="utf-8") as current:
+        with open(CONFIG, encoding="utf-8", newline="") as current:
             if current.readlines() != lines:
                 return False, "Config changed during validation; retry the edit"
 
@@ -577,7 +672,9 @@ CATEGORY_ORDER = [
 ]
 
 def generate_json():
-    binds = parse_file(CONFIG)
+    with open(CONFIG, "rb") as source:
+        snapshot = source.read()
+    binds = parse_bindings(snapshot.decode("utf-8"))
     grouped = group_repetitive(binds)
 
     category_buckets = {c: [] for c in CATEGORY_ORDER}
@@ -609,6 +706,7 @@ def generate_json():
             total_count += len(items)
 
     out_data = {
+        "revision": hashlib.sha256(snapshot).hexdigest(),
         "total": total_count,
         "raw_total": len(binds),
         "categories": [g["name"] for g in groups_out],
@@ -628,6 +726,7 @@ def main():
     parser.add_argument("--apply", nargs=2, metavar=("LINE_NO", "NEW_KEY"), help="Apply NEW_KEY to line LINE_NO")
     parser.add_argument("--mode", choices=["replace", "swap"], default="replace", help="Conflict resolution mode")
     parser.add_argument("--swap-line", type=int, default=None, help="Conflicting line number to swap with")
+    parser.add_argument("--expected-revision", help="Refuse edits from an outdated overlay")
     parser.add_argument("--json", action="store_true", help="Output results as JSON")
 
     args = parser.parse_args()
@@ -641,7 +740,10 @@ def main():
     if args.apply:
         line_no = int(args.apply[0])
         new_key = args.apply[1]
-        success, msg = apply_edit(line_no, new_key, mode=args.mode, swap_line_no=args.swap_line)
+        success, msg = apply_edit(
+            line_no, new_key, mode=args.mode, swap_line_no=args.swap_line,
+            expected_revision=args.expected_revision,
+        )
         out = {"success": success, "message": msg}
         print(json.dumps(out, indent=2))
         return 0 if success else 1
@@ -652,4 +754,8 @@ def main():
     return 0
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(json.dumps({"success": False, "error": True, "message": str(error)}))
+        sys.exit(1)

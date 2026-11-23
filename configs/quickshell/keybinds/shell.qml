@@ -43,6 +43,7 @@ ShellRoot {
     property var heldMods: []
     property string capturedSpec: ""
     property string capturedDisplay: ""
+    property string captureRevision: ""
 
     // Conflict modal state
     property bool showConflictModal: false
@@ -165,6 +166,7 @@ ShellRoot {
         property var targetItem: null
         property string testSpec: ""
         property string testDisplay: ""
+        property string revision: ""
 
         stdout: StdioCollector {
             id: conflictOut
@@ -173,6 +175,11 @@ ShellRoot {
         onExited: function(code, status) {
             try {
                 var res = JSON.parse(conflictOut.text);
+                if (code !== 0 || res.error) {
+                    root.showToast(res.message || "Failed to check shortcut conflicts", "error");
+                    searchInput.forceActiveFocus();
+                    return;
+                }
                 if (res.conflict) {
                     root.conflictData = {
                         targetItem: checkConflictProc.targetItem,
@@ -181,15 +188,17 @@ ShellRoot {
                         conflictingKey: res.conflicting_key,
                         conflictingTitle: res.conflicting_title,
                         conflictingLine: res.conflicting_line_no,
-                        targetLine: checkConflictProc.targetItem.line_no
+                        targetLine: checkConflictProc.targetItem.line_no,
+                        revision: checkConflictProc.revision
                     };
                     root.showConflictModal = true;
                 } else {
                     // No conflict: apply directly!
-                    root.executeApply(checkConflictProc.targetItem.line_no, checkConflictProc.testSpec, "replace", null);
+                    root.executeApply(checkConflictProc.targetItem.line_no, checkConflictProc.testSpec, "replace", null, checkConflictProc.revision);
                 }
             } catch (e) {
                 root.showToast("Failed to check shortcut conflicts", "error");
+                searchInput.forceActiveFocus();
             }
         }
     }
@@ -220,6 +229,7 @@ ShellRoot {
         checkConflictProc.targetItem = item;
         checkConflictProc.testSpec = newSpec;
         checkConflictProc.testDisplay = newDisplay;
+        checkConflictProc.revision = captureRevision;
         checkConflictProc.command = [
             "python3",
             "/usr/local/bin/eva-keybinds-manager",
@@ -229,12 +239,18 @@ ShellRoot {
         checkConflictProc.running = true;
     }
 
-    function executeApply(targetLine, newSpec, mode, swapLine) {
+    function executeApply(targetLine, newSpec, mode, swapLine, revision) {
+        if (!revision || applyEditProc.running) {
+            root.showToast("Reopen the overlay before editing again", "error");
+            searchInput.forceActiveFocus();
+            return;
+        }
         var args = [
             "python3",
             "/usr/local/bin/eva-keybinds-manager",
             "--apply", String(targetLine), newSpec,
-            "--mode", mode
+            "--mode", mode,
+            "--expected-revision", revision
         ];
         if (mode === "swap" && swapLine) {
             args.push("--swap-line");
@@ -242,6 +258,13 @@ ShellRoot {
         }
         applyEditProc.command = args;
         applyEditProc.running = true;
+        searchInput.forceActiveFocus();
+    }
+
+    function cancelConflict() {
+        showConflictModal = false;
+        conflictData = null;
+        searchInput.forceActiveFocus();
     }
 
     // ------------------------------------------------------------ Actions & Navigation
@@ -300,7 +323,12 @@ ShellRoot {
 
     // ------------------------------------------------------------ Key Capture Engine
     function startCapture(item) {
-        if (!item || !item.editable) return;
+        if (!item || !item.editable || checkConflictProc.running || applyEditProc.running) return;
+        captureRevision = keybindsData.revision || "";
+        if (!captureRevision) {
+            root.showToast("Reopen the overlay to refresh its shortcuts database", "error");
+            return;
+        }
         editingItem = item;
         heldMods = [];
         capturedSpec = "";
@@ -579,7 +607,7 @@ ShellRoot {
                         Text {
                             id: totalLabel
                             anchors.centerIn: parent
-                            text: (keybindsData.total || 0) + " shortcuts"
+                            text: (root.keybindsData.total || 0) + " shortcuts"
                             color: root.muted
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 11
@@ -874,6 +902,7 @@ ShellRoot {
                                         Layout.alignment: Qt.AlignVCenter
 
                                         Repeater {
+                                            id: keycapRepeater
                                             model: modelData.isHeader ? [] : (modelData.data ? modelData.data.caps : [])
 
                                             Row {
@@ -898,7 +927,7 @@ ShellRoot {
                                                 }
 
                                                 Text {
-                                                    visible: index < (parent.parent.count - 1)
+                                                    visible: index < (keycapRepeater.count - 1)
                                                     text: "+"
                                                     color: root.faint
                                                     font.family: "JetBrainsMono Nerd Font"
@@ -1287,179 +1316,18 @@ ShellRoot {
             }
 
             // ------------------------------------------------ Conflict Resolution Modal
-            Rectangle {
+            ConflictDialog {
                 id: conflictModal
                 visible: root.showConflictModal
                 anchors.fill: parent
-                color: "#fa101015"
-                radius: 16
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 18
-                    width: Math.min(parent.width - 80, 520)
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "⚠️ Shortcut Conflict Detected"
-                        color: root.warning
-                        font.family: "Adwaita Sans"
-                        font.pixelSize: 18
-                        font.bold: true
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: root.conflictData ? ("The shortcut '" + root.conflictData.newDisplay + "' is already assigned to:") : ""
-                        color: root.fg
-                        font.family: "Adwaita Sans"
-                        font.pixelSize: 13
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-
-                    // Conflicting Item Card
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 56
-                        radius: 8
-                        color: "#1c1c24"
-                        border.width: 1
-                        border.color: "#ffffff1c"
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 12
-                            spacing: 12
-
-                            Text {
-                                text: root.conflictData ? root.conflictData.conflictingKey : ""
-                                color: root.accent
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 13
-                                font.bold: true
-                            }
-
-                            Rectangle {
-                                width: 1
-                                height: 20
-                                color: root.hairline
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: root.conflictData ? root.conflictData.conflictingTitle : ""
-                                color: root.fg
-                                font.family: "Adwaita Sans"
-                                font.pixelSize: 13
-                                elide: Text.ElideRight
-                            }
-                        }
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "Choose how to resolve the conflict:"
-                        color: root.muted
-                        font.family: "Adwaita Sans"
-                        font.pixelSize: 12
-                    }
-
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 12
-
-                        // Replace Button
-                        Rectangle {
-                            width: 120
-                            height: 36
-                            radius: 8
-                            color: replaceArea.containsMouse ? root.accentHover : root.accent
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "Replace"
-                                color: "#ffffff"
-                                font.family: "Adwaita Sans"
-                                font.pixelSize: 13
-                                font.bold: true
-                            }
-
-                            MouseArea {
-                                id: replaceArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.showConflictModal = false;
-                                    if (root.conflictData) {
-                                        root.executeApply(root.conflictData.targetLine, root.conflictData.newSpec, "replace", null);
-                                    }
-                                }
-                            }
-                        }
-
-                        // Swap Button
-                        Rectangle {
-                            width: 120
-                            height: 36
-                            radius: 8
-                            color: swapArea.containsMouse ? "#3a3a46" : "#282834"
-                            border.width: 1
-                            border.color: root.hairline
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "Swap"
-                                color: root.fg
-                                font.family: "Adwaita Sans"
-                                font.pixelSize: 13
-                                font.bold: true
-                            }
-
-                            MouseArea {
-                                id: swapArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.showConflictModal = false;
-                                    if (root.conflictData) {
-                                        root.executeApply(root.conflictData.targetLine, root.conflictData.newSpec, "swap", root.conflictData.conflictingLine);
-                                    }
-                                }
-                            }
-                        }
-
-                        // Cancel Button
-                        Rectangle {
-                            width: 120
-                            height: 36
-                            radius: 8
-                            color: conflictCancelArea.containsMouse ? "#33ffffff" : "transparent"
-                            border.width: 1
-                            border.color: root.hairline
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "Cancel"
-                                color: root.muted
-                                font.family: "Adwaita Sans"
-                                font.pixelSize: 13
-                            }
-
-                            MouseArea {
-                                id: conflictCancelArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.showConflictModal = false;
-                                    root.conflictData = null;
-                                    searchInput.forceActiveFocus();
-                                }
-                            }
-                        }
-                    }
+                conflict: root.conflictData
+                accent: root.accent
+                onCanceled: root.cancelConflict()
+                onResolved: function(mode) {
+                    var data = root.conflictData;
+                    root.cancelConflict();
+                    if (data)
+                        root.executeApply(data.targetLine, data.newSpec, mode, data.conflictingLine, data.revision);
                 }
             }
 

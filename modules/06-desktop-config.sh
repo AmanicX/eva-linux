@@ -14,6 +14,18 @@ run_desktop_config() {
 
     # 1. Niri Configuration
     step_info "Deploying Niri compositor configuration..."
+    mkdir -p "${HOME}/.config"
+    if command -v niri >/dev/null 2>&1; then
+        if ! (
+            staged="$(mktemp -d "${HOME}/.config/.eva-niri.XXXXXXXX")" || exit 1
+            trap 'rm -rf -- "${staged}"' EXIT
+            cp -- "${cfg_src}/niri"/*.kdl "${staged}/" || exit 1
+            niri validate -c "${staged}/config.kdl"
+        ); then
+            step_error "Shipped Niri configuration failed validation. Live configuration was not changed."
+            return 1
+        fi
+    fi
     mkdir -p "${HOME}/.config/niri"
     cp "${cfg_src}/niri"/*.kdl "${HOME}/.config/niri/"
     # Validate Niri configuration immediately
