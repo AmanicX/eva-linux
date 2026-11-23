@@ -1,4 +1,5 @@
 import io
+import json
 import os
 from pathlib import Path
 import runpy
@@ -14,6 +15,41 @@ class WallpaperTests(unittest.TestCase):
     def setUp(self):
         self.api = runpy.run_path(str(ROOT / "bin/eva-wallpaper-sync"))
         self.globals = self.api["sync_all"].__globals__
+
+    def test_settings_fallback_prefers_last_wallpaper(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            default = home / "default.jpg"
+            last = home / "last.jpg"
+            default.touch()
+            last.touch()
+            settings = home / "settings.toml"
+            settings.write_text(
+                "[wallpaper.default]\npath=" + json.dumps(str(default)) +
+                "\n[wallpaper.last]\npath=" + json.dumps(str(last)) + "\n"
+            )
+            self.globals.update(NOCTALIA_SETTINGS=str(settings), DEFAULT_WALLPAPER=str(default))
+            with patch("subprocess.run", side_effect=FileNotFoundError):
+                self.assertEqual(self.api["get_noctalia_wallpaper"](), str(last))
+
+    def test_malformed_settings_shapes_fall_back_without_crashing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            default = home / "default.jpg"
+            default.touch()
+            settings = home / "settings.toml"
+            self.globals.update(NOCTALIA_SETTINGS=str(settings), DEFAULT_WALLPAPER=str(default))
+            for text in (
+                'wallpaper="unexpected"',
+                '[wallpaper]\nlast="unexpected"',
+                '[wallpaper.last]\npath=["unexpected"]',
+                '[wallpaper.last]\npath=123',
+                'invalid TOML = {',
+            ):
+                with self.subTest(text=text):
+                    settings.write_text(text)
+                    with patch("subprocess.run", side_effect=FileNotFoundError):
+                        self.assertEqual(self.api["get_noctalia_wallpaper"](), str(default))
 
     def test_backend_failures_produce_nonzero_status(self):
         with tempfile.NamedTemporaryFile() as wallpaper:

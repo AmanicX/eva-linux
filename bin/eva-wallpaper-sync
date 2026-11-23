@@ -32,8 +32,15 @@ def get_noctalia_wallpaper():
         try:
             with open(NOCTALIA_SETTINGS, "r", encoding="utf-8") as f:
                 wallpaper = tomllib.loads(f.read()).get("wallpaper", {})
-            for key in ("default", "last"):
-                raw_path = wallpaper.get(key, {}).get("path", "")
+            if not isinstance(wallpaper, dict):
+                wallpaper = {}
+            for key in ("last", "default"):
+                entry = wallpaper.get(key)
+                if not isinstance(entry, dict):
+                    continue
+                raw_path = entry.get("path")
+                if not isinstance(raw_path, str) or not raw_path:
+                    continue
                 expanded = os.path.expanduser(raw_path)
                 if os.path.isfile(expanded):
                     return expanded
