@@ -1,0 +1,165 @@
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+LOGGING = """
+step_header() { :; }
+step_info() { :; }
+step_success() { :; }
+step_warn() { :; }
+step_error() { echo "$*" >&2; }
+"""
+
+
+class PackageTests(unittest.TestCase):
+    def test_nvidia_install_passes_headers_and_checks_module_builds(self):
+        script = """
+            source modules/05-desktop-packages.sh
+            DETECTED_GPU_VENDOR=nvidia AUR_HELPER=unused
+            ask_confirm() { return 0; }
+            pacman() { return 0; }
+            sudo() { echo "INSTALL $*"; }
+            nvidia_kernel_headers() { echo linux-fixture-headers; }
+            verify_nvidia_modules() { echo MODULE_BUILD_CHECKED; }
+        """ + LOGGING + "\nrun_desktop_packages\n"
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("linux-fixture-headers", result.stdout)
+        self.assertIn("MODULE_BUILD_CHECKED", result.stdout)
+
+    def test_declined_nvidia_install_does_not_use_inherited_driver_flag(self):
+        script = """
+            source modules/05-desktop-packages.sh
+            DETECTED_GPU_VENDOR=nvidia AUR_HELPER=unused INSTALL_NVIDIA_DKMS=1
+            ask_confirm() { [[ "$2" == y ]]; }
+            pacman() { return 0; }
+            sudo() { echo "INSTALL $*"; }
+            verify_nvidia_modules() { echo UNEXPECTED_DRIVER_CHECK; return 1; }
+        """ + LOGGING + "\nrun_desktop_packages\n"
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("UNEXPECTED_DRIVER_CHECK", result.stdout)
+        self.assertNotIn("nvidia-dkms", result.stdout)
+
+    def test_runtime_dependencies_are_explicit(self):
+        packages = (ROOT / "modules/05-desktop-packages.sh").read_text()
+        for name in ("xdg-utils", "xdg-user-dirs", "upower"):
+            with self.subTest(package=name):
+                self.assertIn(name, packages)
+
+    def test_installed_nvidia_modules_pass_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            kernel = Path(directory) / "6.0-test"
+            kernel.mkdir()
+            (kernel / "pkgbase").write_text("linux")
+            script = """
+                source modules/05-desktop-packages.sh
+                pacman() { return 0; }
+                dkms() { echo 'nvidia/600, 6.0-test, x86_64: installed'; }
+            """ + LOGGING + '\nverify_nvidia_modules "$1"\n'
+            result = subprocess.run(
+                ["bash", "-c", script, "test", directory], cwd=ROOT,
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_headers_cover_each_installed_kernel(self):
+        with tempfile.TemporaryDirectory() as directory:
+            modules = Path(directory)
+            for version, base in (("one", "linux"), ("two", "linux-lts")):
+                (modules / version).mkdir()
+                (modules / version / "pkgbase").write_text(base + "\n")
+            script = """
+                source modules/05-desktop-packages.sh
+                pacman() { return 0; }
+            """ + LOGGING + '\nnvidia_kernel_headers "$1"\n'
+            result = subprocess.run(
+                ["bash", "-c", script, "test", directory], cwd=ROOT,
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(set(result.stdout.split()), {"linux-headers", "linux-lts-headers"})
+
+    def test_missing_header_package_aborts_driver_setup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            modules = Path(directory)
+            (modules / "custom").mkdir()
+            (modules / "custom/pkgbase").write_text("linux-custom")
+            script = """
+                source modules/05-desktop-packages.sh
+                pacman() { [[ "$1" == "-Qq" && "$2" == linux-custom ]]; }
+            """ + LOGGING + '\nnvidia_kernel_headers "$1"\n'
+            result = subprocess.run(
+                ["bash", "-c", script, "test", directory], cwd=ROOT,
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("linux-custom-headers", result.stderr)
+
+    def test_no_detected_kernel_aborts_driver_setup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = "source modules/05-desktop-packages.sh\n" + LOGGING + '\nnvidia_kernel_headers "$1"\n'
+            result = subprocess.run(
+                ["bash", "-c", script, "test", directory], cwd=ROOT,
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("No installed kernel", result.stderr)
+
+    def test_unbuilt_nvidia_module_fails_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            kernel = Path(directory) / "6.0-test"
+            kernel.mkdir()
+            (kernel / "pkgbase").write_text("linux")
+            script = """
+                source modules/05-desktop-packages.sh
+                pacman() { return 0; }
+                dkms() { echo 'nvidia/600, 6.0-test, x86_64: added'; }
+            """ + LOGGING + '\nverify_nvidia_modules "$1"\n'
+            result = subprocess.run(
+                ["bash", "-c", script, "test", directory], cwd=ROOT,
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("6.0-test", result.stderr)
+
+    def test_aur_build_directory_is_private_and_cleaned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = """
+                source modules/03-aur-helper.sh
+                OPT_NON_INTERACTIVE=1
+                is_helper_functional() { [[ -f "$HOME/helper-built" ]]; }
+                git() {
+                    local destination="${@: -1}"
+                    [[ "$(stat -c %a "$(dirname "$destination")")" == 700 ]] || exit 20
+                    echo "$(dirname "$destination")" > "$HOME/build-path"
+                    mkdir "$destination"
+                }
+                makepkg() { touch "$HOME/helper-built"; }
+            """ + LOGGING + "\nrun_aur_helper\n"
+            result = subprocess.run(
+                ["bash", "-c", script], cwd=ROOT,
+                env={**os.environ, "HOME": directory, "TMPDIR": directory},
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(Path((Path(directory) / "build-path").read_text().strip()).exists())
+
+    def test_failed_temporary_directory_creation_never_starts_an_aur_build(self):
+        script = """
+            source modules/03-aur-helper.sh
+            OPT_NON_INTERACTIVE=1
+            is_helper_functional() { return 1; }
+            mktemp() { return 1; }
+            git() { echo UNEXPECTED_CLONE; return 1; }
+        """ + LOGGING + "\nrun_aur_helper\n"
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("UNEXPECTED_CLONE", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

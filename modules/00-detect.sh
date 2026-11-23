@@ -5,6 +5,22 @@
 
 set -Eeuo pipefail
 
+detect_display_manager() {
+    local manager selected
+    DETECTED_DM="none"
+    # Installed binaries are not evidence that a manager was selected.
+    for manager in sddm gdm lightdm greetd ly lxdm; do
+        if systemctl is-active --quiet "${manager}.service" 2>/dev/null; then
+            DETECTED_DM="${manager}"
+            return 0
+        fi
+    done
+    selected="$(systemctl show display-manager.service --property=Id --value 2>/dev/null || true)"
+    if [[ "${selected}" =~ ^[a-zA-Z0-9_@.-]+\.service$ && "${selected}" != "display-manager.service" ]]; then
+        DETECTED_DM="${selected%.service}"
+    fi
+}
+
 run_detect() {
     step_header 1 14 "System & Hardware Detection"
 
@@ -78,14 +94,7 @@ run_detect() {
     step_info "Bootloader: ${DETECTED_BOOTLOADER}"
 
     # 6. Display Manager Detection
-    DETECTED_DM="none"
-    if systemctl is-active --quiet sddm 2>/dev/null || [[ -f /usr/bin/sddm ]]; then
-        DETECTED_DM="sddm"
-    elif systemctl is-active --quiet gdm 2>/dev/null || [[ -f /usr/bin/gdm ]]; then
-        DETECTED_DM="gdm"
-    elif systemctl is-active --quiet lightdm 2>/dev/null || [[ -f /usr/bin/lightdm ]]; then
-        DETECTED_DM="lightdm"
-    fi
+    detect_display_manager
     step_info "Display Manager: ${DETECTED_DM}"
 
     # Export variables

@@ -41,19 +41,19 @@ run_aur_helper() {
         [[ "${choice}" == "2" ]] && target_helper="paru"
 
         step_info "Installing ${target_helper}-bin from AUR..."
-        local build_dir="/tmp/${target_helper}-bin-build"
-        rm -rf "${build_dir}"
-
-        if git clone --depth 1 "https://aur.archlinux.org/${target_helper}-bin.git" "${build_dir}"; then
-            (
-                cd "${build_dir}"
-                makepkg -si --noconfirm
-            )
-            rm -rf "${build_dir}"
+        if (
+            build_dir="$(mktemp -d "${TMPDIR:-/tmp}/eva-${target_helper}.XXXXXXXX")" || exit 1
+            trap 'rm -rf -- "${build_dir}"' EXIT
+            trap 'exit 130' INT
+            trap 'exit 143' TERM
+            git clone --depth 1 "https://aur.archlinux.org/${target_helper}-bin.git" "${build_dir}/repo" || exit 1
+            cd -- "${build_dir}/repo" || exit 1
+            makepkg -si --noconfirm || exit 1
+        ); then
             AUR_HELPER="${target_helper}"
             step_success "${target_helper} installed successfully"
         else
-            step_error "Failed to clone ${target_helper}-bin repository from AUR."
+            step_error "Failed to build or install ${target_helper}-bin from AUR."
             exit 1
         fi
     fi

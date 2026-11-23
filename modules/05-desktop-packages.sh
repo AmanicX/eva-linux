@@ -5,8 +5,56 @@
 
 set -Eeuo pipefail
 
+nvidia_kernel_headers() {
+    local modules_dir="${1:-/usr/lib/modules}" file base count=0
+    for file in "${modules_dir}"/*/pkgbase; do
+        [[ -f "${file}" ]] || continue
+        read -r base < "${file}" || [[ -n "${base}" ]]
+        if [[ ! "${base}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._+-]*$ ]]; then
+            step_error "Invalid kernel package name in ${file}."
+            return 1
+        fi
+        if ! pacman -Qq "${base}" >/dev/null 2>&1; then
+            continue
+        fi
+        if ! pacman -Qq "${base}-headers" >/dev/null 2>&1 &&
+           ! pacman -Si "${base}-headers" >/dev/null 2>&1; then
+            step_error "Install matching ${base}-headers before enabling NVIDIA DKMS."
+            return 1
+        fi
+        printf '%s\n' "${base}-headers"
+        count=$((count + 1))
+    done
+    if (( count == 0 )); then
+        step_error "No installed kernel packages detected; configure NVIDIA and matching headers manually."
+        return 1
+    fi
+}
+
+verify_nvidia_modules() {
+    local modules_dir="${1:-/usr/lib/modules}" file base version status count=0
+    if ! status="$(dkms status)"; then
+        step_error "Could not inspect NVIDIA DKMS build status."
+        return 1
+    fi
+    for file in "${modules_dir}"/*/pkgbase; do
+        [[ -f "${file}" ]] || continue
+        read -r base < "${file}" || [[ -n "${base}" ]]
+        pacman -Qq "${base}" >/dev/null 2>&1 || continue
+        version="$(basename -- "$(dirname -- "${file}")")"
+        if ! awk -F', ' -v version="${version}" \
+            '$1 ~ /^nvidia\// && $2 == version && /: installed$/ {ok=1} END {exit !ok}' <<< "${status}"; then
+            step_error "NVIDIA DKMS module is not installed for ${version}. Do not reboot until the build is repaired."
+            return 1
+        fi
+        count=$((count + 1))
+    done
+    (( count > 0 ))
+}
+
 run_desktop_packages() {
     step_header 6 14 "Core Desktop Packages & Dependencies"
+    export INSTALL_NVIDIA_DKMS=0
 
     # 1. Base Desktop & Wayland Packages (Arch Official Repositories)
     local pacman_packages=(
@@ -16,6 +64,8 @@ run_desktop_packages() {
         xorg-xwayland
         xdg-desktop-portal-gnome
         xdg-desktop-portal-gtk
+        xdg-utils
+        xdg-user-dirs
         polkit-gnome
         wl-clipboard
         grim
@@ -69,6 +119,7 @@ run_desktop_packages() {
         file-roller
         gnome-disk-utility
         power-profiles-daemon
+        upower
         bluez
         bluez-utils
         networkmanager
@@ -105,8 +156,19 @@ run_desktop_packages() {
         fi
     elif [[ "${DETECTED_GPU_VENDOR}" == "nvidia" ]]; then
         step_info "Detected NVIDIA graphics hardware."
-        if ask_confirm "Do you want to install NVIDIA proprietary drivers (nvidia-dkms)?" "y"; then
-            pacman_packages+=(nvidia-dkms nvidia-utils egl-wayland)
+        local driver=nvidia-dkms headers
+        if ! pacman -Si "${driver}" >/dev/null 2>&1; then
+            driver=nvidia-open-dkms
+        fi
+        step_warn "Current repository NVIDIA drivers do not support every GPU generation. Legacy GPUs need a matching legacy driver."
+        if ask_confirm "Install ${driver} only if it supports your GPU (otherwise keep your current driver)?" "n"; then
+            if ! headers="$(nvidia_kernel_headers)"; then
+                return 1
+            fi
+            local -a header_packages=()
+            mapfile -t header_packages <<< "${headers}"
+            pacman_packages+=("${driver}" nvidia-utils egl-wayland "${header_packages[@]}")
+            export INSTALL_NVIDIA_DKMS=1
             if pacman -Si lib32-nvidia-utils >/dev/null 2>&1; then
                 pacman_packages+=(lib32-nvidia-utils)
             fi
@@ -115,6 +177,9 @@ run_desktop_packages() {
 
     step_info "Installing official repository packages via pacman..."
     sudo pacman -S --needed --noconfirm "${pacman_packages[@]}"
+    if [[ "${INSTALL_NVIDIA_DKMS:-0}" == 1 ]]; then
+        verify_nvidia_modules || return 1
+    fi
     step_success "Official repository packages installed"
 
     # 3. AUR Packages (Noctalia, Quickshell, xwayland-satellite, oh-my-posh, matugen)

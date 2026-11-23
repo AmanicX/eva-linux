@@ -30,18 +30,26 @@ run_services() {
     # Only switch managers after explicit consent in run_sddm. Do not stop the
     # currently running manager: that would terminate the user's session.
     if [[ "${ENABLE_SDDM:-0}" == "1" ]]; then
-        local previous_dm=""
+        local previous_dm="" previous_enabled=0
         case "${DETECTED_DM:-none}" in
-            gdm|lightdm)
+            none|sddm) ;;
+            *)
                 previous_dm="${DETECTED_DM}.service"
+                if systemctl is-enabled --quiet "${previous_dm}"; then
+                    previous_enabled=1
+                fi
                 sudo systemctl disable "${previous_dm}"
                 ;;
         esac
         if ! sudo systemctl enable sddm.service; then
-            if [[ -n "${previous_dm}" ]]; then
-                sudo systemctl enable "${previous_dm}"
+            if [[ "${previous_enabled}" == 1 ]]; then
+                if ! sudo systemctl enable "${previous_dm}"; then
+                    step_error "SDDM enablement and rollback failed. Re-enable ${previous_dm} before rebooting."
+                    return 1
+                fi
+                step_warn "Previous display manager re-enabled: ${previous_dm}"
             fi
-            step_error "Could not enable SDDM; previous display manager restored."
+            step_error "Could not enable SDDM. Current session was not stopped."
             return 1
         fi
     fi

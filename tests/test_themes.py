@@ -17,6 +17,55 @@ STUB_LOGGING = """
 
 
 class ThemeTests(unittest.TestCase):
+    def test_active_manager_wins_over_installed_alternatives(self):
+        script = """
+            source modules/00-detect.sh
+            systemctl() {
+                [[ "$*" == "is-active --quiet gdm.service" ]]
+            }
+            detect_display_manager
+            echo "$DETECTED_DM"
+        """
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "gdm")
+
+    def test_enabled_manager_is_detected_from_a_tty(self):
+        script = """
+            source modules/00-detect.sh
+            systemctl() {
+                if [[ "$1" == show ]]; then echo greetd.service; else return 1; fi
+            }
+            detect_display_manager
+            echo "$DETECTED_DM"
+        """
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "greetd")
+
+    def test_unselected_installed_manager_is_not_detected(self):
+        script = """
+            source modules/00-detect.sh
+            systemctl() { return 1; }
+            detect_display_manager
+            echo "$DETECTED_DM"
+        """
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "none")
+
+    def test_other_enabled_manager_is_switched_without_stopping_it(self):
+        script = """
+            source modules/13-services.sh
+            ENABLE_SDDM=1 DETECTED_DM=greetd
+            sudo() { echo "SUDO $*"; }
+            systemctl() { return 0; }
+        """ + STUB_LOGGING + "\nrun_services\n"
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("disable greetd.service", result.stdout)
+        self.assertNotIn("--now greetd", result.stdout)
+
     def test_sddm_preset_uses_shipped_config_and_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
             theme = Path(directory)
