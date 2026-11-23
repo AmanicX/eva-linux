@@ -5,6 +5,18 @@
 
 set -Eeuo pipefail
 
+install_compat_link() {
+    local source="$1" destination="$2"
+    if [[ -e "${destination}" || -L "${destination}" ]]; then
+        if [[ "$(readlink -- "${destination}" 2>/dev/null || true)" != "${source}" ]]; then
+            step_warn "Preserving existing helper: ${destination}"
+        fi
+        return 0
+    fi
+    # No force: a file created between the existence check and ln is preserved.
+    sudo ln -s -- "${source}" "${destination}"
+}
+
 run_keybind_popup() {
     step_header 8 14 "Keybind Cheatsheet Popup Setup"
 
@@ -20,19 +32,19 @@ run_keybind_popup() {
     sudo install -m 755 "${script_root}/bin/eva-default-browser" "/usr/local/bin/eva-default-browser"
 
     # Also install to /usr/bin for universal access
-    sudo ln -sf "/usr/local/bin/eva-keybinds-start" "/usr/bin/eva-keybinds-start"
-    sudo ln -sf "/usr/local/bin/eva-keybinds-toggle" "/usr/bin/eva-keybinds-toggle"
+    install_compat_link "/usr/local/bin/eva-keybinds-start" "/usr/bin/eva-keybinds-start"
+    install_compat_link "/usr/local/bin/eva-keybinds-toggle" "/usr/bin/eva-keybinds-toggle"
 
     # 2. Shared Assets & Generator Location
     sudo mkdir -p "/usr/share/eva/keybinds" "/usr/share/astra/keybinds"
-    sudo ln -sf "/usr/local/bin/eva-keybinds-manager" "/usr/share/eva/keybinds/gen-keybinds.py"
+    install_compat_link "/usr/local/bin/eva-keybinds-manager" "/usr/share/eva/keybinds/gen-keybinds.py"
 
     # 3. Backward Compatibility Symlinks for Existing Shortcuts
-    sudo ln -sf "/usr/local/bin/eva-keybinds-start" "/usr/local/bin/astra-keybinds-start"
-    sudo ln -sf "/usr/local/bin/eva-keybinds-toggle" "/usr/local/bin/astra-keybinds-toggle"
-    sudo ln -sf "/usr/local/bin/eva-keybinds-start" "/usr/bin/astra-keybinds-start"
-    sudo ln -sf "/usr/local/bin/eva-keybinds-toggle" "/usr/bin/astra-keybinds-toggle"
-    sudo ln -sf "/usr/local/bin/eva-keybinds-manager" "/usr/share/astra/keybinds/gen-keybinds.py"
+    install_compat_link "/usr/local/bin/eva-keybinds-start" "/usr/local/bin/astra-keybinds-start"
+    install_compat_link "/usr/local/bin/eva-keybinds-toggle" "/usr/local/bin/astra-keybinds-toggle"
+    install_compat_link "/usr/local/bin/eva-keybinds-start" "/usr/bin/astra-keybinds-start"
+    install_compat_link "/usr/local/bin/eva-keybinds-toggle" "/usr/bin/astra-keybinds-toggle"
+    install_compat_link "/usr/local/bin/eva-keybinds-manager" "/usr/share/astra/keybinds/gen-keybinds.py"
 
     # Ensure python3 has tomlkit/json requirements
     sudo pacman -S --needed --noconfirm python-json5 2>/dev/null || true

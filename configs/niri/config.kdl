@@ -80,7 +80,7 @@ layout {
 }
 
 spawn-at-startup "noctalia"
-spawn-at-startup "astra-keybinds-start"
+spawn-at-startup "eva-keybinds-start"
 
 hotkey-overlay {
     skip-at-startup

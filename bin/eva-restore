@@ -51,26 +51,81 @@ if [[ ! "${confirm}" =~ ^[Yy]$ ]]; then
     exit 0
 fi
 
-# Restore ~/.config directories
-if [[ -d "${TARGET_BACKUP}/config" ]]; then
-    mkdir -p "${HOME}/.config"
-    for item in "${TARGET_BACKUP}/config"/*; do
-        if [[ -e "${item}" ]]; then
-            dest="${HOME}/.config/$(basename "${item}")"
-            rm -rf "${dest}"
-            cp -r "${item}" "${dest}"
-            printf "  Restored ~/.config/%s\n" "$(basename "${item}")"
-        fi
-    done
+mkdir -p -- "${HOME}/.local/state/eva"
+exec {RESTORE_LOCK}> "${HOME}/.local/state/eva/restore.lock"
+if ! flock -n "${RESTORE_LOCK}"; then
+    printf 'Another restoration is already running.\n' >&2
+    exit 1
 fi
 
-# Restore ~/.local/state
+# Stage every component before touching any live directory. Private staging
+# directories sit beside their destinations so renames stay on one filesystem.
+sources=() destinations=() stages=() touched=()
+complete=0
+rollback() {
+    local status=$? i dest stage
+    trap - EXIT INT TERM
+    if [[ "${complete}" == 0 ]]; then
+        for ((i=${#touched[@]}-1; i>=0; i--)); do
+            dest="${destinations[${touched[$i]}]}"
+            stage="${stages[${touched[$i]}]}"
+            if [[ -e "${stage}/previous" || -L "${stage}/previous" ]]; then
+                if [[ -e "${dest}" || -L "${dest}" ]]; then
+                    mv -T -- "${dest}" "${stage}/failed-new" || {
+                        printf 'Rollback needs manual recovery: %s\n' "${stage}" >&2
+                        continue
+                    }
+                fi
+                mv -T -- "${stage}/previous" "${dest}" ||
+                    printf 'Restore previous configuration from: %s\n' "${stage}/previous" >&2
+            elif [[ ! -e "${stage}/new" && ( -e "${dest}" || -L "${dest}" ) ]]; then
+                mv -T -- "${dest}" "${stage}/failed-new" ||
+                    printf 'Rollback needs manual recovery: %s\n' "${stage}" >&2
+            fi
+        done
+        printf 'Restoration failed. Previous configurations were retained; staging paths:\n' >&2
+        printf '  %s\n' "${stages[@]}" >&2
+    fi
+    exit "${status}"
+}
+trap rollback EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+for name in niri noctalia kitty nvim quickshell gtk-3.0 gtk-4.0 xsettingsd fastfetch; do
+    if [[ -d "${TARGET_BACKUP}/config/${name}" ]]; then
+        sources+=("${TARGET_BACKUP}/config/${name}")
+        destinations+=("${HOME}/.config/${name}")
+    fi
+done
 if [[ -d "${TARGET_BACKUP}/state/noctalia" ]]; then
-    rm -rf "${HOME}/.local/state/noctalia"
-    mkdir -p "${HOME}/.local/state"
-    cp -r "${TARGET_BACKUP}/state/noctalia" "${HOME}/.local/state/noctalia"
-    printf "  Restored ~/.local/state/noctalia\n"
+    sources+=("${TARGET_BACKUP}/state/noctalia")
+    destinations+=("${HOME}/.local/state/noctalia")
 fi
+if [[ ${#sources[@]} == 0 ]]; then
+    printf 'Backup contains no supported user configurations.\n' >&2
+    exit 1
+fi
+
+for i in "${!sources[@]}"; do
+    mkdir -p -- "$(dirname -- "${destinations[$i]}")"
+    stage="$(mktemp -d "$(dirname -- "${destinations[$i]}")/.eva-restore.XXXXXXXX")"
+    stages+=("${stage}")
+    # Independent contents even when restoring a legacy symlink-based snapshot.
+    cp -aL -- "${sources[$i]}" "${stage}/new"
+done
+for i in "${!sources[@]}"; do
+    dest="${destinations[$i]}" stage="${stages[$i]}"
+    touched+=("$i")
+    if [[ -e "${dest}" || -L "${dest}" ]]; then
+        mv -T -- "${dest}" "${stage}/previous"
+    fi
+    mv -T -- "${stage}/new" "${dest}"
+    printf '  Restored %s\n' "${dest}"
+done
+complete=1
+printf 'Previous configurations retained for recovery in:\n'
+printf '  %s\n' "${stages[@]}"
 
 printf "\n✓ User configurations restored. Niri watches its config; restart your session if other applications need to reload.\n"
 printf "System files under the backup's system/ directory are reference copies and were not restored automatically.\n"
