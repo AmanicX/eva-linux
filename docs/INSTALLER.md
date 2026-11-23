@@ -28,7 +28,11 @@ upgrades are not supported.
 3. Upgrade the system and install base build tools unless skipped.
 4. Detect or build yay/paru, then offer a browser.
 5. Install the desktop stack, Python/Pillow, fonts, and greeter dependencies.
-6. Deploy Niri, Noctalia, Kitty, LazyVim, GTK, and Fastfetch settings. Existing
+   NVIDIA DKMS installation is opt-in, including in `--yes` mode: confirm
+   GPU support first. Matching headers are required for each installed kernel;
+   unsuccessful DKMS builds abort setup before configuration deployment.
+6. Validate staged Niri settings before deploying Niri, Noctalia, Kitty,
+   LazyVim, GTK, and Fastfetch settings. Existing
    files are overwritten; declining backup does not protect them.
 7. Install keybind, restore, and browser helpers and generate the overlay data.
 8. Offer SDDM switching and SilentSDDM theming. Select `configs/eva.conf` in
@@ -39,6 +43,9 @@ upgrades are not supported.
 11. Install the restricted wallpaper helper, replace the old broad sudoers
     rule, validate the new per-user rule with `visudo`, and enable the watcher.
 12. Offer the optional Eva AI app.
+    Fresh AppImage downloads resolve the latest official x86_64 release asset,
+    require its SHA-256 digest, and validate the executable header before
+    atomically publishing the file. Existing files are not overwritten.
 13. Enable services. A consented display-manager switch takes effect at the
     next boot without stopping the current session.
 14. Run every final check, summarize results, and return failure if required
@@ -61,3 +68,20 @@ Pillow and Niri are required for the image and real-config regression tests.
 Before deploying to a real workstation, test a complete install and reboot
 in a disposable Arch VM. NVIDIA/Intel hardware and system-specific service
 conflicts require separate validation.
+
+The AUR helper is built in a private temporary directory, cleaned on success
+or failure. AUR build scripts still execute as your user; review and trust
+their upstream sources before installation. Compatibility links preserve
+existing unrelated helpers, and the shipped Niri startup uses the canonical
+`eva-keybinds-start` command.
+
+Keyboard-only conflict-dialog tests (requires Qt 6 Quick Test):
+
+```bash
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+  /usr/lib/qt6/bin/qmltestrunner -input tests/qml
+```
+
+Use the Qt **6** runner; an unqualified `qmltestrunner` may select Qt 5.
+These tests exercise the actual dialog component without a compositor.
+The full layer-shell overlay still requires a Wayland session to validate.

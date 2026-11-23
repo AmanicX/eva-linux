@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Stage all restored configurations before replacement, roll back failed
+  switches, retain previous configurations, and refuse concurrent restores.
+- Detect active/selected display managers rather than installed binaries;
+  preserve the running session and report failed rollback honestly.
+- Require matching kernel headers and successful NVIDIA DKMS builds; keep
+  driver changes opt-in for hardware compatibility.
+- Resolve versioned Eva AppImages, verify upstream SHA-256 digests, reject
+  corrupt downloads, and preserve existing files and unrelated compatibility helpers.
+- Parse multiline keybindings, comments, and raw strings; reject stale overlay
+  edits, preserve CRLF files, and prevent commented includes bypassing validation.
+- Make shortcut conflict resolution keyboard-operable with safe initial focus.
+- Prefer the last-selected wallpaper, tolerate malformed wallpaper settings,
+  and align wallpaper-derived theme defaults.
+- Validate staged Niri configuration before overwriting the live configuration;
+  explicitly install XDG utilities and UPower.
+
 ## v2.1 — Security and reliability
 
 ### Security

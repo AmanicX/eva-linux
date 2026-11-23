@@ -116,6 +116,8 @@ Options:
 
 `--yes` accepts recommended choices; sudo can still require authentication.
 `--skip-update` assumes your package databases and system are already current.
+NVIDIA DKMS setup is opt-in, even with `--yes`; confirm GPU/driver compatibility.
+Matching kernel headers and successful module builds are checked before continuing.
 Declining backup does not prevent existing configs from being overwritten.
 See [docs/INSTALLER.md](docs/INSTALLER.md) for the current installer pipeline.
 
@@ -163,6 +165,11 @@ The regression suite uses temporary homes and fake privileged commands; image
 tests require Pillow. The isolated keybind tests use a real `niri validate`.
 These checks do not replace a complete privileged installation and boot test
 on your hardware.
+
+Qt 6 keyboard-interaction tests and installer safety details:
+[docs/INSTALLER.md](docs/INSTALLER.md). Keybind editing supports multiline
+bindings, nested block comments and raw strings. Parser errors are reported;
+advanced KDL constructs outside the supported subset must be edited manually.
 
 ---
 
