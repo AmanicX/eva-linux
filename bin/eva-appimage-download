@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Download the official x86_64 Eva AppImage without executing it."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+RELEASE_API = "https://api.github.com/repos/AmanicX/eva/releases/latest"
+MAX_BYTES = 512 * 1024 * 1024
+
+
+class HTTPSRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        if urlsplit(new_url).scheme != "https":
+            raise ValueError("Refusing a non-HTTPS download redirect")
+        return super().redirect_request(request, response, code, message, headers, new_url)
+
+
+def open_url(url):
+    return build_opener(HTTPSRedirects()).open(
+        Request(url, headers={"User-Agent": "Eva-Linux-Installer", "Accept": "application/vnd.github+json"}),
+        timeout=30,
+    )
+
+
+def validate_appimage(path):
+    with open(path, "rb") as source:
+        header = source.read(64)
+    if not (
+        len(header) == 64 and header[:6] == b"\x7fELF\x02\x01"
+        and header[8:11] == b"AI\x02" and header[18:20] == b"\x3e\x00"
+    ):
+        raise ValueError("Expected an x86_64 type-2 AppImage, not a partial or foreign executable")
+
+
+def download_appimage(destination):
+    destination = Path(destination)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"Refusing to overwrite {destination}")
+    with open_url(RELEASE_API) as response:
+        metadata = response.read(2 * 1024 * 1024 + 1)
+    if len(metadata) > 2 * 1024 * 1024:
+        raise ValueError("Release metadata is too large")
+    release = json.loads(metadata)
+    if not isinstance(release, dict) or not isinstance(release.get("tag_name"), str):
+        raise ValueError("Invalid upstream release metadata")
+    version = release["tag_name"].removeprefix("v")
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", version):
+        raise ValueError("Unsupported upstream release version")
+    assets = release.get("assets")
+    if not isinstance(assets, list):
+        raise ValueError("Release has no asset list")
+    names = (f"Eva-{version}.AppImage", f"Eva-{version}-x86_64.AppImage", "Eva.AppImage")
+    asset = next(
+        (item for name in names for item in assets if isinstance(item, dict) and item.get("name") == name),
+        None,
+    )
+    if asset is None:
+        raise ValueError("No official x86_64 Eva AppImage found")
+    url = asset.get("browser_download_url")
+    digest = asset.get("digest")
+    if not isinstance(url, str) or not url.startswith("https://github.com/AmanicX/eva/releases/download/"):
+        raise ValueError("Refusing an unofficial AppImage download URL")
+    if not isinstance(digest, str) or not re.fullmatch(r"sha256:[a-fA-F0-9]{64}", digest):
+        raise ValueError("Upstream did not provide a SHA-256 digest; download refused")
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".eva-download-", dir=destination.parent)
+    try:
+        checksum = hashlib.sha256()
+        size = 0
+        with os.fdopen(fd, "wb") as output, open_url(url) as response:
+            while chunk := response.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_BYTES:
+                    raise ValueError("AppImage exceeds the 512 MiB download limit")
+                checksum.update(chunk)
+                output.write(chunk)
+            output.flush()
+            os.fsync(output.fileno())
+        if checksum.hexdigest() != digest.split(":", 1)[1].lower():
+            raise ValueError("AppImage SHA-256 verification failed")
+        validate_appimage(temporary)
+        os.chmod(temporary, 0o755)
+        # Atomic, no-clobber publication: another run's file must not be replaced.
+        os.link(temporary, destination)
+    finally:
+        os.unlink(temporary)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination")
+    parser.add_argument("--check", action="store_true", help="Validate an existing AppImage header only")
+    args = parser.parse_args()
+    try:
+        if args.check:
+            validate_appimage(args.destination)
+        else:
+            download_appimage(args.destination)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"Eva AppImage: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

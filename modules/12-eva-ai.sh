@@ -15,6 +15,9 @@ run_eva_ai() {
 
     step_info "Checking Eva AI Chatbot installation status..."
 
+    local script_root
+    script_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd -P)"
+
     # Check if already installed in system or user space
     if command -v eva >/dev/null 2>&1; then
         step_success "Eva binary already found in PATH: $(command -v eva)"
@@ -24,21 +27,26 @@ run_eva_ai() {
         step_success "Created /usr/local/bin/eva symlink"
     elif [[ -f "${HOME}/Applications/Eva.AppImage" ]]; then
         step_info "Found Eva.AppImage in ~/Applications"
+        if ! python3 "${script_root}/bin/eva-appimage-download" --check "${HOME}/Applications/Eva.AppImage"; then
+            step_warn "Existing Eva.AppImage is invalid; left untouched. Move it aside and retry."
+            return 0
+        fi
         chmod +x "${HOME}/Applications/Eva.AppImage"
         sudo ln -sf "${HOME}/Applications/Eva.AppImage" "/usr/local/bin/eva"
         step_success "Configured Eva.AppImage as /usr/local/bin/eva"
     elif [[ -d "${HOME}/eva-bin" && -f "${HOME}/eva-bin/PKGBUILD" ]]; then
         step_info "Building and installing eva-bin from local package source..."
         (
-            cd "${HOME}/eva-bin"
-            makepkg -si --noconfirm || true
-        )
+            cd -- "${HOME}/eva-bin" || exit 1
+            makepkg -si --noconfirm
+        ) || {
+            step_warn "Eva package installation failed; no launcher was written."
+            return 0
+        }
     else
         step_info "Downloading Eva AppImage release from upstream..."
         mkdir -p "${HOME}/Applications"
-        local appimage_url="https://github.com/AmanicX/eva/releases/latest/download/Eva.AppImage"
-        if curl -fsSL -L -o "${HOME}/Applications/Eva.AppImage" "${appimage_url}"; then
-            chmod +x "${HOME}/Applications/Eva.AppImage"
+        if python3 "${script_root}/bin/eva-appimage-download" "${HOME}/Applications/Eva.AppImage"; then
             sudo ln -sf "${HOME}/Applications/Eva.AppImage" "/usr/local/bin/eva"
             step_success "Eva AppImage downloaded and configured"
         else
@@ -65,9 +73,9 @@ Keywords=eva;ai;chat;llm;character;world;gemma;ollama;
 DESKTOP
 
     # Deploy icon if present
-    if [[ -f "${HOME}/eva-website/public/favicon.svg" ]]; then
-        mkdir -p "${HOME}/.local/share/icons/hicolor/scalable/apps"
-        cp "${HOME}/eva-website/public/favicon.svg" "${HOME}/.local/share/icons/hicolor/scalable/apps/eva.svg"
+    if [[ -f "${script_root}/shared/assets/icons/eva.png" ]]; then
+        mkdir -p "${HOME}/.local/share/icons/hicolor/512x512/apps"
+        cp "${script_root}/shared/assets/icons/eva.png" "${HOME}/.local/share/icons/hicolor/512x512/apps/eva.png"
     fi
 
     update-desktop-database "${HOME}/.local/share/applications" 2>/dev/null || true
