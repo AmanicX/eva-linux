@@ -1,5 +1,6 @@
 import os
 import hashlib
+import fcntl
 from pathlib import Path
 import runpy
 import shutil
@@ -75,6 +76,100 @@ class KeybindTests(unittest.TestCase):
             ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
         self.assertFalse(ok, message)
         self.assertEqual(Path(self.globals["CONFIG"]).read_bytes(), original)
+
+    def test_backup_symlink_cannot_overwrite_an_unrelated_file(self):
+        victim = self.path / "unrelated"
+        victim.write_text("keep me")
+        backup = Path(self.globals["CONFIG"] + ".bak")
+        backup.symlink_to(victim)
+        original = Path(self.globals["CONFIG"]).read_bytes()
+        with patch("subprocess.run", side_effect=self.safe_run):
+            ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
+        self.assertTrue(ok, message)
+        self.assertEqual(victim.read_text(), "keep me")
+        self.assertFalse(backup.is_symlink())
+        self.assertEqual(backup.read_bytes(), original)
+
+    def test_main_config_changed_during_validation_refuses_the_edit(self):
+        original = Path(self.globals["CONFIG"]).read_bytes()
+        main = Path(self.globals["NIRI_CONFIG"])
+
+        def validate_then_change_main(command, **kwargs):
+            result = self.safe_run(command, **kwargs)
+            if command[:2] == ["niri", "validate"]:
+                main.write_text(main.read_text() + "\n// external edit\n")
+            return result
+
+        with patch("subprocess.run", side_effect=validate_then_change_main):
+            ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
+        self.assertFalse(ok)
+        self.assertIn("changed", message)
+        self.assertEqual(Path(self.globals["CONFIG"]).read_bytes(), original)
+
+    def test_concurrent_keybind_edit_is_refused(self):
+        original = Path(self.globals["CONFIG"]).read_bytes()
+        with (self.path / ".eva-keybinds.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with patch("subprocess.run", side_effect=self.safe_run):
+                ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
+        self.assertFalse(ok)
+        self.assertIn("already running", message)
+        self.assertEqual(Path(self.globals["CONFIG"]).read_bytes(), original)
+
+    def test_validation_timeout_preserves_config_and_cleans_staging(self):
+        original = Path(self.globals["CONFIG"]).read_bytes()
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("niri", 15)):
+            ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
+        self.assertFalse(ok)
+        self.assertIn("timed out", message)
+        self.assertEqual(Path(self.globals["CONFIG"]).read_bytes(), original)
+        self.assertEqual(list(self.path.glob(".eva-*.kdl")), [])
+
+    def test_second_staging_file_failure_cleans_the_first_file(self):
+        original = Path(self.globals["CONFIG"]).read_bytes()
+        real_mkstemp = tempfile.mkstemp
+        calls = 0
+
+        def fail_second_file(**kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise OSError("disk full")
+            return real_mkstemp(**kwargs)
+
+        with patch("tempfile.mkstemp", side_effect=fail_second_file):
+            ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
+        self.assertFalse(ok, message)
+        self.assertEqual(Path(self.globals["CONFIG"]).read_bytes(), original)
+        self.assertEqual(list(self.path.glob(".eva-*.kdl")), [])
+
+    def test_reload_timeout_reports_the_validated_edit_as_saved(self):
+        def run(command, **kwargs):
+            self.assertIsNotNone(kwargs.get("timeout"), "Niri calls must be bounded")
+            if command[:2] == ["niri", "msg"]:
+                raise subprocess.TimeoutExpired(command, 5)
+            return self.safe_run(command, **kwargs)
+
+        with patch("subprocess.run", side_effect=run):
+            ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
+        self.assertTrue(ok, message)
+        self.assertIn("saved", message.lower())
+        terminal = next(b for b in self.api["parse_file"](self.globals["CONFIG"]) if '"kitty"' in b["action"])
+        self.assertEqual(terminal["norm_spec"], "Mod+Alt+T")
+
+    def test_cache_failure_does_not_erase_a_concurrent_external_edit(self):
+        config = Path(self.globals["CONFIG"])
+
+        def fail_after_external_edit():
+            config.write_text("external edit must survive\n")
+            raise OSError("cache write failed")
+
+        self.globals["generate_json"] = fail_after_external_edit
+        with patch("subprocess.run", side_effect=self.safe_run):
+            ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
+        self.assertFalse(ok, message)
+        self.assertEqual(config.read_text(), "external edit must survive\n")
+        self.assertIn("changed", message)
 
     def test_stale_swap_line_is_refused(self):
         original = Path(self.globals["CONFIG"]).read_bytes()

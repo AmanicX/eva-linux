@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed
+- Serialize keybind edits, bound validation/reload time, preserve external edits
+  after cache failures, and prevent backup symlinks overwriting unrelated files.
 - Stage all restored configurations before replacement, roll back failed
   switches, retain previous configurations, and refuse concurrent restores.
 - Detect active/selected display managers rather than installed binaries;

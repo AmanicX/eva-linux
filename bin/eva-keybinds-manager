@@ -18,6 +18,7 @@ import argparse
 import subprocess
 import tempfile
 import hashlib
+import fcntl
 
 CONFIG = os.path.expanduser(os.environ.get("KEYBINDS_CONFIG", "~/.config/niri/keybinds.kdl"))
 OUT = os.path.expanduser(os.environ.get("KEYBINDS_OUT", "~/.config/quickshell/keybinds/keybinds.json"))
@@ -529,8 +530,8 @@ def check_conflict(binds, new_spec, target_line_no=None):
 
 # ---------------------------------------------------------------- Safe Apply & Validation
 
-def atomic_write(path, text):
-    destination = os.path.realpath(path)
+def atomic_write(path, text, follow_symlinks=True):
+    destination = os.path.realpath(path) if follow_symlinks else os.path.abspath(path)
     os.makedirs(os.path.dirname(destination), exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".eva-", dir=os.path.dirname(destination))
     try:
@@ -538,7 +539,7 @@ def atomic_write(path, text):
             output.write(text)
             output.flush()
             os.fsync(output.fileno())
-        if os.path.exists(destination):
+        if os.path.exists(destination) and (follow_symlinks or not os.path.islink(destination)):
             shutil.copymode(destination, temporary)
         os.replace(temporary, destination)
     finally:
@@ -547,6 +548,23 @@ def atomic_write(path, text):
 
 
 def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None, expected_revision=None):
+    """Serialize editor transactions, using a stable lock beside the real file."""
+    if not os.path.exists(CONFIG):
+        return False, f"Config file not found: {CONFIG}"
+    lock_path = os.path.join(os.path.dirname(os.path.realpath(CONFIG)), ".eva-keybinds.lock")
+    try:
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        with os.fdopen(fd, "a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return False, "Another keybind edit is already running; retry"
+            return apply_locked_edit(target_line_no, new_spec, mode, swap_line_no, expected_revision)
+    except (OSError, ValueError) as error:
+        return False, f"Could not edit shortcuts: {error}"
+
+
+def apply_locked_edit(target_line_no, new_spec, mode, swap_line_no, expected_revision):
     """Validate a staged edit, then save only the user's selected config."""
     if not os.path.exists(CONFIG):
         return False, f"Config file not found: {CONFIG}"
@@ -555,6 +573,7 @@ def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None, expe
     with open(CONFIG, "r", encoding="utf-8", newline="") as f:
         lines = f.readlines()
     original = "".join(lines)
+    config_target = os.path.realpath(CONFIG)
     if expected_revision is not None and hashlib.sha256(original.encode()).hexdigest() != expected_revision:
         return False, "Config changed since the overlay was opened; reopen it and retry"
 
@@ -595,14 +614,15 @@ def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None, expe
     config_dir = os.path.dirname(CONFIG)
     fd, test_keybinds_path = tempfile.mkstemp(prefix=".eva-keybinds-", suffix=".kdl", dir=config_dir)
     os.close(fd)
-    fd, test_main_path = tempfile.mkstemp(prefix=".eva-config-", suffix=".kdl", dir=config_dir)
-    os.close(fd)
-
+    test_main_path = None
     try:
+        fd, test_main_path = tempfile.mkstemp(prefix=".eva-config-", suffix=".kdl", dir=config_dir)
+        os.close(fd)
         with open(test_keybinds_path, "w", encoding="utf-8") as f:
             f.writelines(test_lines)
 
-        with open(NIRI_CONFIG, "r", encoding="utf-8") as f:
+        main_target = os.path.realpath(NIRI_CONFIG)
+        with open(NIRI_CONFIG, "r", encoding="utf-8", newline="") as f:
             main_cfg = f.read()
 
         main_nodes, _ = kdl_nodes(kdl_tokens(main_cfg))
@@ -622,30 +642,48 @@ def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None, expe
             f.write(main_cfg_test)
 
         # Validate with niri validate
-        v_res = subprocess.run(["niri", "validate", "-c", test_main_path], capture_output=True, text=True)
+        try:
+            v_res = subprocess.run(
+                ["niri", "validate", "-c", test_main_path], capture_output=True, text=True, timeout=15,
+            )
+        except subprocess.TimeoutExpired:
+            return False, "Niri validation timed out; configuration was not changed"
         if v_res.returncode != 0:
             err_msg = v_res.stderr.strip() or v_res.stdout.strip() or "Niri configuration validation failed"
             return False, err_msg
 
         # Refuse to overwrite edits made by another editor during validation.
         with open(CONFIG, encoding="utf-8", newline="") as current:
-            if current.readlines() != lines:
+            if current.readlines() != lines or os.path.realpath(CONFIG) != config_target:
                 return False, "Config changed during validation; retry the edit"
+        with open(NIRI_CONFIG, encoding="utf-8", newline="") as current:
+            if current.read() != main_cfg or os.path.realpath(NIRI_CONFIG) != main_target:
+                return False, "Main config changed during validation; retry the edit"
 
         # Validation succeeded. Keep a rollback copy and replace atomically.
         backup_path = CONFIG + ".bak"
-        shutil.copy2(CONFIG, backup_path)
+        # A pre-existing .bak symlink must not redirect the backup into another file.
+        atomic_write(backup_path, original, follow_symlinks=False)
 
         atomic_write(CONFIG, "".join(test_lines))
         try:
             generate_json()
         except Exception as error:
+            with open(CONFIG, encoding="utf-8", newline="") as current:
+                if current.read() != staged or os.path.realpath(CONFIG) != config_target:
+                    return False, (
+                        "Config changed while updating the shortcuts database; external edits were preserved. "
+                        f"The pre-edit backup is {backup_path}: {error}"
+                    )
             atomic_write(CONFIG, "".join(lines))
             return False, f"Could not update shortcuts database; edit rolled back: {error}"
 
-        reload_result = subprocess.run(
-            ["niri", "msg", "action", "load-config-file"], capture_output=True, text=True,
-        )
+        try:
+            reload_result = subprocess.run(
+                ["niri", "msg", "action", "load-config-file"], capture_output=True, text=True, timeout=5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return True, "Keybind saved and validated; automatic reload could not be confirmed"
         if reload_result.returncode:
             return True, "Keybind saved and validated; Niri will load it when the session starts"
         return True, "Keybind updated and reloaded successfully"
@@ -653,7 +691,7 @@ def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None, expe
     finally:
         if os.path.exists(test_keybinds_path):
             os.remove(test_keybinds_path)
-        if os.path.exists(test_main_path):
+        if test_main_path and os.path.exists(test_main_path):
             os.remove(test_main_path)
 
 # ---------------------------------------------------------------- Output JSON Generation

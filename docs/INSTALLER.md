@@ -85,3 +85,13 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
 Use the Qt **6** runner; an unqualified `qmltestrunner` may select Qt 5.
 These tests exercise the actual dialog component without a compositor.
 The full layer-shell overlay still requires a Wayland session to validate.
+
+Keybind editor transactions use an advisory lock to exclude another Eva edit.
+The editor rechecks both the binding file and main configuration after
+validation. Validation times out after 15 seconds; reload IPC after 5 seconds.
+A reload failure is reported as an unconfirmed reload of an already-saved
+edit, not as a failed save. Cache-write rollback preserves externally changed
+files and points to the pre-edit backup instead of overwriting those changes.
+These checks cannot lock arbitrary third-party editors or make multiple files
+crash-atomic; inspect reported recovery paths if another application edits
+configuration concurrently.
