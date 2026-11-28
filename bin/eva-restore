@@ -92,7 +92,7 @@ trap rollback EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-for name in niri noctalia kitty nvim quickshell gtk-3.0 gtk-4.0 xsettingsd fastfetch; do
+for name in niri noctalia kitty nvim quickshell gtk-3.0 gtk-4.0 xsettingsd fastfetch ohmyposh; do
     if [[ -d "${TARGET_BACKUP}/config/${name}" ]]; then
         sources+=("${TARGET_BACKUP}/config/${name}")
         destinations+=("${HOME}/.config/${name}")

@@ -50,6 +50,25 @@ class PackageTests(unittest.TestCase):
             with self.subTest(package=name):
                 self.assertIn(name, packages)
 
+    def test_luciole_installs_from_aur_when_not_in_official_repos(self):
+        script = """
+            source modules/05-desktop-packages.sh
+            DETECTED_GPU_VENDOR=none AUR_HELPER=aur_helper
+            pacman() { [[ "$1" != -Si || "$2" != luciole ]]; }
+            sudo() { echo "PACMAN $*"; }
+            aur_helper() { echo "AUR $*"; }
+        """ + LOGGING + "\nrun_desktop_packages\n"
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("luciole-git", result.stdout)
+        self.assertNotIn(" nautilus", result.stdout)
+
+    def test_file_manager_binding_opens_luciole(self):
+        binding = (ROOT / "configs/niri/keybinds.kdl").read_text()
+        self.assertIn('Mod+E repeat=false hotkey-overlay-title="Open files (Luciole)" { spawn "luciole"; }', binding)
+        popup = (ROOT / "configs/quickshell/keybinds/keybinds.json").read_text()
+        self.assertIn('"action": "spawn \\"luciole\\""', popup)
+
     def test_installed_nvidia_modules_pass_verification(self):
         with tempfile.TemporaryDirectory() as directory:
             kernel = Path(directory) / "6.0-test"

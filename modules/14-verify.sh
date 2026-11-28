@@ -6,7 +6,7 @@
 set -Eeuo pipefail
 
 run_verify() {
-    printf "\n${C_CRIMSON}${C_BOLD}✦ Eva Linux v2.1 — Installation Verification${C_RESET}\n"
+    printf "\n${C_CRIMSON}${C_BOLD}✦ Eva Linux v2.2 — Installation Verification${C_RESET}\n"
     printf "${C_MUTED}%s${C_RESET}\n\n" "═════════════════════════════════════════════════════════════════"
 
     local passed=0 failed=0
@@ -27,6 +27,7 @@ run_verify() {
     check_item "Niri Configuration Syntax" niri validate -c "${HOME}/.config/niri/config.kdl"
     check_item "Noctalia 5 Shell" command -v noctalia
     check_item "Kitty Terminal" command -v kitty
+    check_item "Luciole File Manager" command -v luciole
     check_item "Neovim IDE" command -v nvim
     if command -v qs >/dev/null 2>&1; then
         check_item "Quickshell Toolkit" command -v qs
@@ -40,7 +41,7 @@ run_verify() {
     check_item "Default Browser CLI" command -v eva-default-browser
     check_item "Wallpaper Synchronizer CLI" command -v eva-wallpaper-sync
     check_item "Wallpaper Installation Helper" test -x /usr/local/libexec/eva-wallpaper-install
-    check_item "Default Desktop Wallpaper" test -f "${HOME}/Pictures/Wallpapers/eva-crimson-temple.jpg"
+    check_item "Default Desktop Wallpaper" test -f "${HOME}/Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"
     check_item "PipeWire Audio Stack" command -v pipewire
     if [[ "${SDDM_CONFIGURED:-0}" == "1" ]]; then
         check_item "SilentSDDM Greeter Preset" test -f /usr/share/sddm/themes/silent/configs/eva.conf

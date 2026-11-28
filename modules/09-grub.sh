@@ -5,6 +5,27 @@
 
 set -Eeuo pipefail
 
+generate_and_publish_grub_config() {
+    local destination="$1" defaults="$2" backup="$3" staged=""
+    if staged="$(sudo mktemp "${destination}.eva.XXXXXXXX")" &&
+       sudo grub-mkconfig -o "${staged}" &&
+       sudo test -s "${staged}" &&
+       sudo grub-script-check "${staged}" &&
+       sudo mv -fT -- "${staged}" "${destination}"; then
+        return 0
+    fi
+
+    step_error "GRUB generation, validation or publication failed; restoring previous defaults."
+    if ! sudo cp -- "${backup}" "${defaults}"; then
+        step_error "GRUB defaults rollback failed. Restore ${backup} before retrying."
+    fi
+    if [[ -n "${staged}" ]]; then
+        sudo rm -f -- "${staged}" "${staged}.new" ||
+            step_error "Could not remove GRUB staging files: ${staged}"
+    fi
+    return 1
+}
+
 run_grub() {
     step_header 10 14 "HyperFluent GRUB Theme Setup"
     export GRUB_CONFIGURED=0
@@ -45,7 +66,7 @@ run_grub() {
     step_info "Generating boot-compatible background.png..."
     local tmp_bg
     tmp_bg="$(mktemp --suffix=.png)"
-    if ! python3 - "${script_root}/assets/wallpapers/eva-crimson-temple.jpg" "${tmp_bg}" <<'PY'
+    if ! python3 - "${script_root}/assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg" "${tmp_bg}" <<'PY'
 import sys
 from PIL import Image
 with Image.open(sys.argv[1]) as image:
@@ -74,17 +95,11 @@ PY
 
     # 5. Safe GRUB Config Regeneration (Only done on initial install)
     step_info "Generating grub.cfg..."
-    local staged_config
-    staged_config="$(sudo mktemp /boot/grub/grub.cfg.eva.XXXXXXXX)"
-    if sudo grub-mkconfig -o "${staged_config}"; then
-        sudo mv -f -- "${staged_config}" /boot/grub/grub.cfg
+    if generate_and_publish_grub_config /boot/grub/grub.cfg /etc/default/grub "${defaults_backup}"; then
         export GRUB_CONFIGURED=1
         step_success "HyperFluent GRUB theme installed successfully"
         step_info "Note: Future wallpaper changes update background.png directly without requiring grub-mkconfig."
     else
-        step_error "Failed to generate GRUB config. Restoring previous /etc/default/grub..."
-        sudo cp -- "${defaults_backup}" /etc/default/grub
-        sudo rm -f -- "${staged_config}"
         return 1
     fi
 }

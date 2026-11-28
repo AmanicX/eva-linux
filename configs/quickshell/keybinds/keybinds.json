@@ -120,7 +120,7 @@
         {
           "id": "bind_35",
           "line_no": 35,
-          "raw_line": "    Mod+E repeat=false hotkey-overlay-title=\"Open files (Nautilus)\" { spawn \"nautilus\"; }\n",
+          "raw_line": "    Mod+E repeat=false hotkey-overlay-title=\"Open files (Luciole)\" { spawn \"luciole\"; }\n",
           "key_spec": "Mod+E",
           "norm_spec": "Mod+E",
           "caps": [
@@ -128,17 +128,17 @@
             "E"
           ],
           "display": "Super + E",
-          "props": "repeat=false hotkey-overlay-title=\"Open files (Nautilus)\"",
-          "action": "spawn \"nautilus\"",
+          "props": "repeat=false hotkey-overlay-title=\"Open files (Luciole)\"",
+          "action": "spawn \"luciole\"",
           "action_name": "spawn",
           "args": [
-            "nautilus"
+            "luciole"
           ],
-          "title": "Open files (Nautilus)",
+          "title": "Open files (Luciole)",
           "category": "Applications",
           "editable": true,
           "is_group": false,
-          "search": "super + e open files (nautilus) applications spawn \"nautilus\""
+          "search": "super + e open files (luciole) applications spawn \"luciole\""
         }
       ]
     },

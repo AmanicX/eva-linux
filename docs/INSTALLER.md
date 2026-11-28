@@ -1,4 +1,4 @@
-# Eva Linux v2.1 desktop installer
+# Eva Linux v2.2 desktop installer
 
 Eva Linux configures an existing x86_64 Arch installation. It does not create
 an ISO, partition disks, install a base OS, or replace the bootloader.
@@ -16,7 +16,8 @@ Run as a regular sudo-capable user, not through `sudo ./setup.sh`.
 ./setup.sh
 ```
 
-Options: `--yes`/`-y`, `--skip-update`, `--skip-backup`, `--help`/`-h`.
+Options: `--yes`/`-y`, `--skip-update`, `--skip-backup`,
+`--all-wallpapers`, `--help`/`-h`.
 `--yes` selects recommended choices; it does not bypass sudo authentication.
 `--skip-update` assumes the machine is already fully upgraded. Partial Arch
 upgrades are not supported.
@@ -27,7 +28,8 @@ upgrades are not supported.
 2. Offer independent configuration snapshots and write a manifest.
 3. Upgrade the system and install base build tools unless skipped.
 4. Detect or build yay/paru, then offer a browser.
-5. Install the desktop stack, Python/Pillow, fonts, and greeter dependencies.
+5. Install the desktop stack, Luciole (AUR `luciole-git` unless an official
+   `luciole` package exists), Python/Pillow, fonts, and greeter dependencies.
    NVIDIA DKMS installation is opt-in, including in `--yes` mode: confirm
    GPU support first. Matching headers are required for each installed kernel;
    unsuccessful DKMS builds abort setup before configuration deployment.
@@ -39,9 +41,14 @@ upgrades are not supported.
    theme metadata; only wallpaper settings differ from the upstream preset.
 9. Offer HyperFluent theming only if GRUB is already detected. Back up GRUB
    defaults and stage generated configuration before replacing `grub.cfg`.
+   Require nonempty output and a successful `grub-script-check`; restore
+   defaults on staging, generation, validation or final rename failure.
 10. Skip Plymouth because this release ships no Eva splash theme.
-11. Install the restricted wallpaper helper, replace the old broad sudoers
-    rule, validate the new per-user rule with `visudo`, and enable the watcher.
+11. Offer the full wallpaper set (approximately 827 MB); declining installs
+    only the default. The one-command bootstrap fetches only the default
+    until full download is requested. Install the restricted wallpaper helper,
+    replace the old broad sudoers rule, validate the new per-user rule with
+    `visudo`, and enable the watcher.
 12. Offer the optional Eva AI app.
     Fresh AppImage downloads resolve the latest official x86_64 release asset,
     require its SHA-256 digest, and validate the executable header before

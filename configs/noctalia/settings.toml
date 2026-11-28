@@ -40,9 +40,10 @@ screen_time_enabled = false
 
 [theme]
 builtin = "Tokyo-Night"
+community_palette = "Oasis Abyss"
 mode = "dark"
-source = "wallpaper"
-wallpaper_scheme = "m3-tonal-spot"
+source = "community"
+wallpaper_scheme = "m3-content"
 
     [theme.templates]
     builtin_ids = [ "btop", "kitty", "niri", "gtk3", "gtk4" ]
@@ -53,7 +54,7 @@ wallpaper_scheme = "m3-tonal-spot"
 directory = "~/Pictures/Wallpapers"
 
     [wallpaper.default]
-    path = "~/Pictures/Wallpapers/eva-crimson-temple.jpg"
+    path = "~/Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"
 
     [wallpaper.last]
-    path = "~/Pictures/Wallpapers/eva-crimson-temple.jpg"
+    path = "~/Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"

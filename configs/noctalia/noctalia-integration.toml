@@ -21,7 +21,7 @@ clipboard_enabled = true
 enabled = true
 lock_before_suspend = true
 
-# Derive Noctalia's palette from the wallpaper.
+# Use the bundled Oasis Abyss community palette.
 [theme]
-source = "wallpaper"
-wallpaper_scheme = "m3-tonal-spot"
+source = "community"
+wallpaper_scheme = "m3-content"

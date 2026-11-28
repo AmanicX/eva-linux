@@ -2,7 +2,22 @@
 
 ## Unreleased
 
+## v2.2 — Optional wallpapers and desktop refresh
+
+### Added
+- Ship the portable Zsh/Oh My Posh 1_shell setup, start Zsh in Kitty,
+  and preserve existing user Zsh files during installation.
+- Include the current raster wallpaper collection and use the Oasis Abyss
+  Noctalia palette with the current wallpaper as the install default.
+- Make the full wallpaper download opt-in during one-command installation;
+  the default download includes only the active wallpaper.
+- Replace Nautilus with Luciole as the installed file manager and
+  `Super + E` shortcut; use the upstream `luciole-git` AUR package when
+  no official Arch package is available.
+
 ### Fixed
+- Keep the active GRUB configuration when staging, generation, syntax checks
+  or final publication fails; restore defaults and clean temporary output.
 - Serialize keybind edits, bound validation/reload time, preserve external edits
   after cache failures, and prevent backup symlinks overwriting unrelated files.
 - Stage all restored configurations before replacement, roll back failed

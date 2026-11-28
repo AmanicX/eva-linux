@@ -42,7 +42,7 @@ run_sddm() {
     # 2. Deploy Eva Wallpaper to Theme Backgrounds
     step_info "Configuring default theme wallpaper..."
     sudo mkdir -p /usr/share/sddm/themes/silent/backgrounds
-    sudo cp "${script_root}/assets/wallpapers/eva-crimson-temple.jpg" /usr/share/sddm/themes/silent/backgrounds/eva-wallpaper.jpg
+    sudo cp "${script_root}/assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg" /usr/share/sddm/themes/silent/backgrounds/eva-wallpaper.jpg
 
     # 3. Create clean eva preset pointing to eva-wallpaper.jpg
     configure_sddm_preset /usr/share/sddm/themes/silent

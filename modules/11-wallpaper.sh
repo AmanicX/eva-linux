@@ -5,21 +5,45 @@
 
 set -Eeuo pipefail
 
+install_wallpapers() {
+    local script_root="$1" wallpaper_dir="${HOME}/Pictures/Wallpapers"
+    local default_name="wallpaperflare.com_wallpaper(22).jpg"
+    local all_wallpapers=0
+    mkdir -p -- "${wallpaper_dir}"
+
+    if [[ "${OPT_ALL_WALLPAPERS:-0}" == "1" ]] ||
+       ask_confirm "Download and install all wallpapers (about 827 MB)?" "n"; then
+        all_wallpapers=1
+    fi
+
+    if (( all_wallpapers )); then
+        if [[ "$(git -C "${script_root}" config --bool core.sparseCheckout 2>/dev/null || true)" == "true" ]]; then
+            step_info "Fetching full wallpaper collection..."
+            if ! git -C "${script_root}" sparse-checkout set --no-cone '/*'; then
+                step_error "Could not fetch full wallpaper collection."
+                return 1
+            fi
+        fi
+        cp -n -- "${script_root}/assets/wallpapers"/* "${wallpaper_dir}/" || return 1
+    else
+        cp -n -- "${script_root}/assets/wallpapers/${default_name}" "${wallpaper_dir}/" || return 1
+    fi
+}
+
 run_wallpaper() {
     step_header 12 14 "Wallpaper Management & Synchronization"
 
     local script_root
     script_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd -P)"
 
-    # 1. Deploy Wallpapers
-    step_info "Deploying wallpapers to ~/Pictures/Wallpapers/..."
-    mkdir -p "${HOME}/Pictures/Wallpapers"
-    cp -r "${script_root}/assets/wallpapers"/* "${HOME}/Pictures/Wallpapers/" 2>/dev/null || true
-
-    local default_wp="${HOME}/Pictures/Wallpapers/eva-crimson-temple.jpg"
-    if [[ ! -f "${default_wp}" && -f "${script_root}/assets/wallpapers/eva-crimson-temple.jpg" ]]; then
-        cp "${script_root}/assets/wallpapers/eva-crimson-temple.jpg" "${default_wp}"
+    # 1. Deploy the default wallpaper, or the full collection if requested.
+    step_info "Deploying selected wallpapers to ~/Pictures/Wallpapers/..."
+    if ! install_wallpapers "${script_root}"; then
+        step_error "Could not install the bundled wallpapers."
+        return 1
     fi
+
+    local default_wp="${HOME}/Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"
 
     # 2. Install Synchronization Binary
     step_info "Installing eva-wallpaper-sync to /usr/local/bin..."

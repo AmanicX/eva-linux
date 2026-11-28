@@ -194,8 +194,8 @@ def human_description(action_name, args, title):
             return "Open terminal (Kitty)"
         if "browser" in cmd:
             return "Open default web browser"
-        if base == "nautilus":
-            return "Open file manager (Nautilus)"
+        if base == "luciole":
+            return "Open file manager (Luciole)"
         if base == "noctalia":
             if len(args) > 2 and args[1] == "panel-toggle":
                 panel = args[2]
@@ -253,7 +253,7 @@ def classify_action(key_spec, action_name, args, title):
         return "Monitors"
     if action_name == "spawn":
         cmd = args[0] if args else ""
-        if any(w in cmd for w in ["kitty", "browser", "nautilus"]) or any(w in t for w in ["terminal", "browser", "files", "launcher", "wallpaper"]):
+        if any(w in cmd for w in ["kitty", "browser", "luciole"]) or any(w in t for w in ["terminal", "browser", "files", "launcher", "wallpaper"]):
             return "Applications"
         if any(w in t for w in ["control center", "clipboard", "settings"]):
             return "System & Session"

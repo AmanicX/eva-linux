@@ -1,4 +1,4 @@
-<h1 align="center">✦ Eva Linux v2.1</h1>
+<h1 align="center">✦ Eva Linux v2.2</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -22,14 +22,37 @@
 
 **Eva Linux is NOT an ISO.** It is a modular, script-based desktop setup installer.
 
-**v2.1 is the security and reliability update.** It fixes the wallpaper privilege
-rule, piped bootstrap, verification, symlink backups, missing helpers, theme
-setup, shortcut replacement, portable defaults, and display-manager consent.
-See [CHANGELOG.md](CHANGELOG.md) for the complete bug-fix summary.
+**v2.2 adds your choice of wallpaper download, the Oasis Abyss desktop theme,
+the 1_shell Zsh prompt, and Luciole as the file manager.** The one-command
+installer fetches only the default wallpaper unless you request the full set.
+It also includes the post-v2.1 installer, keybind, backup, and GRUB reliability
+fixes. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 > **Existing v2.0 installations:** Updating Git alone does not replace installed
 > helpers or sudoers files. Remove the old wallpaper rule before using sync
 > again; follow the [security upgrade instructions](docs/SECURITY.md).
+
+### Upgrading from v2.0 or v2.1
+
+1. Save your files and review [backup and restore limits](docs/RESTORATION.md).
+   The installer offers a desktop configuration backup; it is not a full-system
+   rollback. Back up personal dotfiles and wallpapers separately.
+2. If upgrading from v2.0, follow [the wallpaper security upgrade](docs/SECURITY.md)
+   to remove the old passwordless `cp` rule before using wallpaper sync.
+3. Re-run the v2.2 installer using the one-command option below, or check out
+   `v2.2` and run `./setup.sh`. A Git update alone does not replace installed
+   binaries, sudoers rules, services, or desktop configuration.
+4. Keep the backup prompt enabled. Setup replaces shipped desktop configs,
+   including Niri keybinds and Kitty settings. It preserves an existing
+   `~/.zshrc` and does not uninstall Nautilus or Dolphin if already present.
+   `Super + E` now opens Luciole; your existing file manager remains available.
+5. Log out and back in after setup. Check `Super + E`, `Super + Enter`, the
+   wallpaper picker, and the installer verification summary. On a fresh Arch
+   install, test boot and login before relying on the machine.
+
+Luciole currently comes from the `luciole-git` AUR package when no official
+`luciole` package exists. It is a developing upstream project; review the AUR
+build script before installing it.
 
 > **Official Website:** For interactive screenshots, system documentation, and architecture overviews, visit [amanicx.github.io/eva-linux](https://amanicx.github.io/eva-linux/).
 
@@ -38,6 +61,8 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 - **Noctalia 5 Shell:** A modern QML desktop shell providing an interactive capsule top bar, system control center, and dynamic theming.
 - **Interactive Keybind Overlay:** A native Wayland cheatsheet and live shortcut editor (`Super + Shift + /`) with real-time conflict detection and sandbox validation.
 - **Kitty Terminal & LazyVim:** GPU-accelerated terminal paired with a full-featured Neovim development environment.
+- **Zsh & Oh My Posh:** Kitty starts Zsh with the 1_shell prompt, completion, history, autosuggestions, and syntax highlighting. A fresh `~/.zshrc` is installed only when absent; existing shell files stay untouched. Add personal aliases to `~/.zshrc.local`.
+- **Wallpapers & Theme:** Selects the Oasis Abyss community palette and current wallpaper by default. The one-command bootstrap fetches only that wallpaper; optionally fetch and install all 374 bundled wallpapers (roughly 827 MB). A standard full Git clone downloads all wallpapers regardless of installer choice.
 - **Pure Upstream Theming:** Upstream [SilentSDDM](https://github.com/uiriansan/SilentSDDM) login greeter and [HyperFluent](https://github.com/Coopydood/HyperFluent-GRUB-Theme) GRUB bootloader theme, customized exclusively with background wallpaper synchronization.
 - **Automated Wallpaper Synchronization:** Changing your desktop wallpaper in Noctalia automatically updates your SDDM login screen and GRUB bootloader background safely without running `grub-mkconfig`.
 
@@ -53,7 +78,7 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 ### 2. Noctalia 5 Desktop Shell
 - **Capsule Top Bar:** Clean top bar displaying launcher, wallpaper selector, active window title, clock, media widgets, and hardware stats.
 - **Control Center:** Unified panel for Wi-Fi, Bluetooth, Audio sinks, Night Light, Caffeine, and power modes.
-- **Material You / Community Themes:** Automated color scheme generation based on your active wallpaper.
+- **Material You / Community Themes:** Oasis Abyss is the default community palette; wallpaper-derived colors remain available in Noctalia Settings.
 
 ### 3. Native Keybind Cheatsheet & Live Editor
 <p align="center">
@@ -87,11 +112,24 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 - **Before installing:** Review the scripts and back up important data. Setup changes packages, services, and existing desktop configuration; test first in an Arch VM.
 
 ### Method 1: Quick Bootstrap (Latest main)
-Run the bootstrap installer in your terminal:
+One command does the full setup; you do not need to clone the repository first.
+The bootstrap fetches the repository itself. Review the script before piping it
+to Bash. Until these local changes are published, this URL installs the current
+GitHub `main`, not this checkout:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AmanicX/eva-linux/main/install.sh | bash
 ```
+To request the full wallpaper pack in the same one-line install:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AmanicX/eva-linux/main/install.sh | bash -s -- --all-wallpapers
+```
+
+The installer asks whether to fetch all wallpapers; declining keeps only the
+default. For non-interactive installs, `--yes` keeps only the default unless
+`--all-wallpapers` is also specified. A regular Git clone downloads all tracked
+wallpapers before the installer runs; use the one-command bootstrap to avoid that.
 
 ### Method 2: Manual Git Installation
 Clone the repository and run the setup script:
@@ -99,7 +137,7 @@ Clone the repository and run the setup script:
 ```bash
 git clone https://github.com/AmanicX/eva-linux.git
 cd eva-linux
-git switch --detach v2.1
+git switch --detach v2.2
 ./setup.sh
 ```
 
@@ -111,6 +149,7 @@ Options:
   -y, --yes          Non-interactive mode (use recommended defaults for all prompts)
   --skip-update      Skip system update (pacman -Syu)
   --skip-backup      Skip configuration backup step
+  --all-wallpapers   Download and install all wallpapers (~827 MB)
   -h, --help         Display usage information
 ```
 
@@ -132,7 +171,7 @@ See [docs/INSTALLER.md](docs/INSTALLER.md) for the current installer pipeline.
 | `Super + Alt + Space` | **Wallpaper Picker** | Open Noctalia wallpaper selector |
 | `Super + Enter` | **Terminal** | Open Kitty GPU-accelerated terminal |
 | `Super + B` | **Web Browser** | Launch default browser |
-| `Super + E` | **File Manager** | Open Nautilus |
+| `Super + E` | **File Manager** | Open Luciole |
 | `Super + Q` | **Close Window** | Close the currently focused window |
 | `Super + F` | **Maximize Column** | Toggle the focused column's maximized width |
 | `Super + Shift + F` | **Fullscreen** | Toggle window fullscreen |
@@ -152,7 +191,7 @@ See [docs/INSTALLER.md](docs/INSTALLER.md) for the current installer pipeline.
 - **Eva Advanced AI Chatbot:** Multi-theme, memory-aware AI character and world chat studio. Can be installed during setup or skipped.
 - **Browser Selection:** Choose between Firefox, Zen Browser, Brave, Chromium, Google Chrome, or Vivaldi during setup.
 - **AUR Helper:** Automatic detection and selection between `yay` and `paru`.
-- **Login and boot themes:** SDDM switching requires consent; the active session is not stopped. GRUB theming requires an existing GRUB installation. No Eva Plymouth theme is shipped in v2.1, so the existing splash is left unchanged.
+- **Login and boot themes:** SDDM switching requires consent; the active session is not stopped. GRUB theming requires an existing GRUB installation. No Eva Plymouth theme is shipped in v2.2, so the existing splash is left unchanged.
 
 ## ✦ Validation
 

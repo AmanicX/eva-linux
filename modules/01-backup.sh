@@ -50,6 +50,7 @@ run_backup() {
         "gtk-4.0"
         "xsettingsd"
         "fastfetch"
+        "ohmyposh"
     )
 
     for c in "${configs[@]}"; do

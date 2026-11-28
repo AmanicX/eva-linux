@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  ✦ Eva Linux v2.1 — Quick Bootstrap Installer
+#  ✦ Eva Linux v2.2 — Quick Bootstrap Installer
 #  https://github.com/AmanicX/eva-linux
 #
 #  Usage:
@@ -44,15 +44,20 @@ if [[ -n "${SCRIPT_DIR}" && -f "${SCRIPT_DIR}/setup.sh" && -d "${SCRIPT_DIR}/mod
     exec bash "${SCRIPT_DIR}/setup.sh" "$@"
 fi
 
-printf "\n${C_CRIMSON}${C_BOLD}✦ Eva Linux v2.1${C_RESET} — Fetching installer repository...\n"
+printf "\n${C_CRIMSON}${C_BOLD}✦ Eva Linux v2.2${C_RESET} — Fetching installer repository...\n"
 if ! command -v git >/dev/null 2>&1; then
     printf 'Git is required. Install it with: sudo pacman -S --needed git\n' >&2
     exit 1
 fi
 CLONE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/eva-linux.XXXXXXXX")"
 
-if ! git clone --depth 1 "https://github.com/AmanicX/eva-linux.git" "${CLONE_DIR}"; then
+if ! git clone --depth 1 --filter=blob:none --sparse "https://github.com/AmanicX/eva-linux.git" "${CLONE_DIR}"; then
     printf "${C_RED}Failed to clone repository from GitHub.${C_RESET}\n" >&2
+    exit 1
+fi
+if ! git -C "${CLONE_DIR}" sparse-checkout set --no-cone \
+    '/*' '!/assets/wallpapers/*' '/assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg'; then
+    printf "${C_RED}Failed to fetch installer files and default wallpaper.${C_RESET}\n" >&2
     exit 1
 fi
 

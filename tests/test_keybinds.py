@@ -60,7 +60,7 @@ class KeybindTests(unittest.TestCase):
         self.assertTrue(ok, message)
         binds = self.api["parse_file"](self.globals["CONFIG"])
         self.assertEqual(len(binds), len(self.binds))
-        self.assertIn('spawn "nautilus"', next(b["action"] for b in binds if b["norm_spec"] == "Mod+Return"))
+        self.assertIn('spawn "luciole"', next(b["action"] for b in binds if b["norm_spec"] == "Mod+Return"))
 
     def test_rejected_edit_leaves_live_file_unchanged(self):
         original = Path(self.globals["CONFIG"]).read_bytes()
@@ -279,7 +279,7 @@ class KeybindTests(unittest.TestCase):
         text = (ROOT / "configs/noctalia/settings.toml").read_text()
         self.assertNotIn("/home/apex", text)
         self.assertNotIn("eDP-1", text)
-        self.assertIn("eva-crimson-temple.jpg", text)
+        self.assertIn("wallpaperflare.com_wallpaper(22).jpg", text)
         settings = tomllib.loads(text)
         companion = tomllib.loads((ROOT / "configs/noctalia/noctalia-integration.toml").read_text())
         self.assertEqual(settings["theme"]["source"], companion["theme"]["source"])
@@ -308,7 +308,7 @@ class KeybindTests(unittest.TestCase):
         settings = tomllib.loads((home / ".local/state/noctalia/settings.toml").read_text())
         self.assertEqual(
             settings["wallpaper"]["default"]["path"],
-            str(home / "Pictures/Wallpapers/eva-crimson-temple.jpg"),
+            str(home / "Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"),
         )
 
 

@@ -14,7 +14,7 @@ Backups are stored in:
 ```
 
 Each backup directory contains:
-- `config/`: Copies of `~/.config/` items (Niri, Noctalia, Kitty, Neovim, GTK, Quickshell, etc.)
+- `config/`: Copies of `~/.config/` items (Niri, Noctalia, Kitty, Oh My Posh, Neovim, GTK, Quickshell, etc.)
 - `state/`: Copies of `~/.local/state/noctalia`
 - `system/`: Copies of `/etc/sddm.conf` and `/etc/default/grub`
 - `manifest.txt`: List of all archived files with timestamps

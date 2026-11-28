@@ -97,6 +97,32 @@ class WallpaperInstallerTests(unittest.TestCase):
     def setUp(self):
         self.api = runpy.run_path(str(ROOT / "bin/eva-wallpaper-install"))
 
+    def test_wallpaper_choice_installs_default_only_or_full_pack(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            (root / "assets/wallpapers").mkdir(parents=True)
+            (root / "assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg").write_bytes(b"default")
+            (root / "assets/wallpapers/extra.jpg").write_bytes(b"extra")
+            for choice in ("n", "y"):
+                home = Path(directory) / choice
+                home.mkdir()
+                script = """
+                    set -Eeuo pipefail
+                    source modules/11-wallpaper.sh
+                    step_info() { :; }
+                    step_error() { printf '%s\\n' "$*" >&2; }
+                    ask_confirm() { [[ "$CHOICE" == y ]]; }
+                    install_wallpapers "$FIXTURE_ROOT"
+                """
+                result = subprocess.run(
+                    ["bash", "-c", script], cwd=ROOT,
+                    env={**os.environ, "HOME": str(home), "CHOICE": choice, "FIXTURE_ROOT": str(root)},
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((home / "Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg").exists())
+                self.assertEqual((home / "Pictures/Wallpapers/extra.jpg").exists(), choice == "y")
+
     def test_rejects_paths_and_extra_arguments(self):
         result = subprocess.run(
             ["python3", str(ROOT / "bin/eva-wallpaper-install"), "/etc/passwd"],

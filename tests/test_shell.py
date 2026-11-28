@@ -1,0 +1,64 @@
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ShellConfigTests(unittest.TestCase):
+    def test_shipped_shell_parses_and_theme_is_json(self):
+        result = subprocess.run(
+            ["zsh", "-n", str(ROOT / "configs/zsh/zshrc")],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        json.loads((ROOT / "configs/ohmyposh/1_shell.omp.json").read_text())
+
+    def test_installer_preserves_existing_zshrc_and_installs_theme(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            (home / ".zshrc").write_text("# my own configuration\n")
+            script = """
+                set -Eeuo pipefail
+                source modules/06-desktop-config.sh
+                step_info() { :; }
+                step_success() { :; }
+                install_shell_config
+            """
+            result = subprocess.run(
+                ["bash", "-c", script], cwd=ROOT, env={"HOME": directory, "PATH": "/usr/bin:/bin"},
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((home / ".zshrc").read_text(), "# my own configuration\n")
+            self.assertTrue((home / ".config/ohmyposh/1_shell.omp.json").is_file())
+
+    def test_installer_sets_up_new_zshrc(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                ["bash", "-c", "set -Eeuo pipefail; source modules/06-desktop-config.sh; step_info() { :; }; step_success() { :; }; install_shell_config"],
+                cwd=ROOT, env={"HOME": directory, "PATH": "/usr/bin:/bin"},
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("oh-my-posh init zsh", (Path(directory) / ".zshrc").read_text())
+
+    def test_current_palette_is_shipped_with_portable_settings(self):
+        settings = (ROOT / "configs/noctalia/settings.toml").read_text()
+        self.assertIn('community_palette = "Oasis Abyss"', settings)
+        self.assertIn('source = "community"', settings)
+        self.assertNotIn("/home/apex", settings)
+        palette = json.loads((ROOT / "configs/noctalia/community-palettes/Oasis%20Abyss.json").read_text())
+        self.assertEqual(palette["version"], 2)
+        self.assertEqual(palette["dark"]["primary"], "#D06666")
+
+    def test_current_wallpaper_is_bundled(self):
+        settings = (ROOT / "configs/noctalia/settings.toml").read_text()
+        self.assertIn("wallpaperflare.com_wallpaper(22).jpg", settings)
+        self.assertTrue((ROOT / "assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -148,6 +148,35 @@ class BackupTests(unittest.TestCase):
             self.assertEqual((backup / "config/niri/config.kdl").read_text(), "original")
             self.assertEqual((backup / "config/niri/included.kdl").read_text(), "included")
 
+    def test_prompt_theme_is_backed_up_and_restorable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            prompt = home / ".config/ohmyposh"
+            prompt.mkdir(parents=True)
+            (prompt / "1_shell.omp.json").write_text('{"original": true}')
+            script = """
+                source modules/01-backup.sh
+                step_header() { :; }
+                step_info() { :; }
+                step_success() { :; }
+                ask_confirm() { return 0; }
+                run_backup
+            """
+            result = subprocess.run(
+                ["bash", "-c", script], cwd=ROOT,
+                env={**os.environ, "HOME": directory}, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            backup = next((home / "eva_backups").glob("backup_*"))
+            self.assertEqual((backup / "config/ohmyposh/1_shell.omp.json").read_text(), '{"original": true}')
+            (prompt / "1_shell.omp.json").write_text('{"original": false}')
+            result = subprocess.run(
+                ["bash", str(ROOT / "bin/eva-restore"), str(backup)], input="y\n",
+                env={**os.environ, "HOME": directory}, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((prompt / "1_shell.omp.json").read_text(), '{"original": true}')
+
     def test_restore_works_without_existing_config_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)

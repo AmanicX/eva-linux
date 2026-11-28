@@ -5,6 +5,19 @@
 
 set -Eeuo pipefail
 
+install_shell_config() {
+    local script_root
+    script_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd -P)"
+    mkdir -p "${HOME}/.config/ohmyposh"
+    cp -- "${script_root}/configs/ohmyposh/1_shell.omp.json" "${HOME}/.config/ohmyposh/1_shell.omp.json"
+    if [[ ! -e "${HOME}/.zshrc" && ! -L "${HOME}/.zshrc" ]]; then
+        cp -- "${script_root}/configs/zsh/zshrc" "${HOME}/.zshrc"
+        step_success "Eva Zsh configuration installed"
+    else
+        step_info "Existing ~/.zshrc preserved; use configs/zsh/zshrc as a reference"
+    fi
+}
+
 run_desktop_config() {
     step_header 7 14 "Desktop Configurations Deployment"
 
@@ -42,6 +55,9 @@ run_desktop_config() {
     step_info "Deploying Noctalia 5 shell configuration & state..."
     mkdir -p "${HOME}/.config/noctalia" "${HOME}/.local/state/noctalia"
     cp -r "${cfg_src}/noctalia"/noctalia-integration.toml "${HOME}/.config/noctalia/" 2>/dev/null || true
+    mkdir -p "${HOME}/.local/state/noctalia/community-palettes"
+    cp -n -- "${cfg_src}/noctalia/community-palettes/Oasis%20Abyss.json" \
+        "${HOME}/.local/state/noctalia/community-palettes/Oasis%20Abyss.json"
     if [[ ! -f "${HOME}/.local/state/noctalia/settings.toml" ]] || ask_confirm "Apply Eva Linux default Noctalia state settings?" "y"; then
         python3 - "${cfg_src}/noctalia/settings.toml" "${HOME}/.local/state/noctalia/settings.toml" <<'PY'
 import json
@@ -50,7 +66,7 @@ from pathlib import Path
 import sys
 
 content = Path(sys.argv[1]).read_text(encoding="utf-8")
-for value in ("~/Pictures/Wallpapers", "~/Pictures/Wallpapers/eva-crimson-temple.jpg"):
+for value in ("~/Pictures/Wallpapers", "~/Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"):
     content = content.replace(json.dumps(value), json.dumps(os.path.expanduser(value)))
 Path(sys.argv[2]).write_text(content, encoding="utf-8")
 PY
@@ -62,6 +78,9 @@ PY
     mkdir -p "${HOME}/.config/kitty/themes"
     cp -r "${cfg_src}/kitty"/* "${HOME}/.config/kitty/"
     step_success "Kitty configuration deployed"
+
+    # Offer a usable Zsh prompt without replacing an existing personal shell setup.
+    install_shell_config
 
     # 4. Neovim & LazyVim Configuration
     step_info "Deploying Neovim & LazyVim configuration..."

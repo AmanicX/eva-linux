@@ -111,7 +111,6 @@ run_desktop_packages() {
         pavucontrol
         playerctl
         brightnessctl
-        nautilus
         gnome-text-editor
         gnome-calculator
         loupe
@@ -182,7 +181,7 @@ run_desktop_packages() {
     fi
     step_success "Official repository packages installed"
 
-    # 3. AUR Packages (Noctalia, Quickshell, xwayland-satellite, oh-my-posh, matugen)
+    # 3. AUR Packages (Noctalia, Quickshell, Luciole, xwayland-satellite, oh-my-posh, matugen)
     local aur_packages=()
 
     # Check if packages are in official repos (e.g. noctalia/quickshell might be in extra on newer Arch)
@@ -194,6 +193,14 @@ run_desktop_packages() {
             aur_packages+=("${pkg}")
         fi
     done
+
+    # Luciole is currently distributed as luciole-git in the AUR. Prefer
+    # a stable official package if Arch provides one in the future.
+    if pacman -Si luciole >/dev/null 2>&1; then
+        sudo pacman -S --needed --noconfirm luciole
+    else
+        aur_packages+=(luciole-git)
+    fi
 
     if [[ ${#aur_packages[@]} -gt 0 ]]; then
         step_info "Installing AUR packages via ${AUR_HELPER}: ${aur_packages[*]}..."

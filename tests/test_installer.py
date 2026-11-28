@@ -19,6 +19,7 @@ class InstallerTests(unittest.TestCase):
             git = fake_bin / "git"
             git.write_text(
                 '#!/bin/bash\n'
+                'if [[ "$1" != clone ]]; then exit 0; fi\n'
                 'destination="${@: -1}"\n'
                 'mkdir -p "$destination"\n'
                 'printf \'echo AUDIT_SETUP_REACHED\\n\' > "$destination/setup.sh"\n'
@@ -84,6 +85,52 @@ class InstallerTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Verification Results:", result.stdout)
         self.assertNotIn("Installation Completed Successfully", result.stdout)
+
+    def test_bootstrap_sparse_pattern_keeps_only_default_wallpaper(self):
+        bootstrap = (ROOT / "install.sh").read_text()
+        self.assertIn("--sparse", bootstrap)
+        self.assertIn('sparse-checkout set --no-cone', bootstrap)
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source"
+            source.mkdir()
+            subprocess.run(["git", "init", "-q", str(source)], check=True)
+            (source / "assets/wallpapers").mkdir(parents=True)
+            (source / "assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg").write_bytes(b"default")
+            (source / "assets/wallpapers/extra.jpg").write_bytes(b"extra")
+            (source / "setup.sh").write_text("#!/bin/bash\n")
+            subprocess.run(["git", "-C", str(source), "add", "."], check=True)
+            subprocess.run(
+                ["git", "-C", str(source), "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                 "commit", "-qm", "fixture"], check=True,
+            )
+            destination = Path(directory) / "destination"
+            subprocess.run(
+                ["git", "clone", "-q", "--sparse", "--filter=blob:none", "--depth", "1",
+                 source.as_uri(), str(destination)],
+                check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(destination), "sparse-checkout", "set", "--no-cone",
+                 "/*", "!/assets/wallpapers/*",
+                 "/assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg"],
+                check=True, capture_output=True,
+            )
+            self.assertTrue((destination / "setup.sh").exists())
+            self.assertTrue((destination / "assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg").exists())
+            self.assertFalse((destination / "assets/wallpapers/extra.jpg").exists())
+            home = Path(directory) / "home"
+            home.mkdir()
+            result = subprocess.run(
+                ["bash", "-c",
+                 "source modules/11-wallpaper.sh; step_info() { :; }; step_error() { :; }; "
+                 "ask_confirm() { return 0; }; install_wallpapers \"$FIXTURE_ROOT\""],
+                cwd=ROOT,
+                env={**os.environ, "HOME": str(home), "FIXTURE_ROOT": str(destination)},
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((destination / "assets/wallpapers/extra.jpg").exists())
+            self.assertTrue((home / "Pictures/Wallpapers/extra.jpg").exists())
 
 
 if __name__ == "__main__":

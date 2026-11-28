@@ -1,0 +1,27 @@
+# Eva Linux interactive Zsh configuration (user aliases belong in ~/.zshrc.local).
+[[ -o interactive ]] || return
+export PATH="$HOME/.local/bin:$HOME/bin:$PATH"
+export EDITOR="${EDITOR:-nvim}"
+export VISUAL="${VISUAL:-$EDITOR}"
+
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=10000
+SAVEHIST=10000
+setopt APPEND_HISTORY SHARE_HISTORY HIST_IGNORE_DUPS HIST_IGNORE_SPACE
+setopt HIST_REDUCE_BLANKS HIST_VERIFY HIST_FIND_NO_DUPS HIST_EXPIRE_DUPS_FIRST
+
+autoload -Uz compinit
+compinit
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+
+if command -v oh-my-posh >/dev/null 2>&1 &&
+   [[ -r "$HOME/.config/ohmyposh/1_shell.omp.json" ]]; then
+  eval "$(oh-my-posh init zsh --config "$HOME/.config/ohmyposh/1_shell.omp.json")"
+fi
+
+[[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]] &&
+  source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+[[ -r "$HOME/.zshrc.local" ]] && source "$HOME/.zshrc.local"
+[[ -r /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] &&
+  source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
