@@ -101,6 +101,8 @@ run_desktop_packages() {
         lazygit
         python
         python-pillow
+        python-gobject
+        gtk4
 
         # Audio, Media & Utilities
         pipewire

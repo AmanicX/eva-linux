@@ -54,6 +54,26 @@ class ShellConfigTests(unittest.TestCase):
         self.assertEqual(palette["version"], 2)
         self.assertEqual(palette["dark"]["primary"], "#D06666")
 
+    def test_package_manager_deploys_into_normal_profile(self):
+        import tomllib
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"HOME": directory, "PATH": "/usr/bin:/bin"}
+            script = ROOT / "bin/eva-noctalia-package-manager-install"
+            result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config = tomllib.loads((Path(directory) / ".config/noctalia/config.toml").read_text())
+            self.assertEqual(config["plugins"]["enabled"], ["apex/package-manager"])
+            self.assertTrue(config["shell"]["polkit_agent"])
+            self.assertEqual(config["shell"]["panel"]["transparency_mode"], "solid")
+            self.assertTrue(config["plugin_settings"]["apex/package-manager"]["enable_changes"])
+            plugin = Path(directory) / ".local/share/noctalia/plugins/apex/package-manager"
+            self.assertTrue((plugin / "backend.py").is_file())
+            self.assertTrue((plugin / "installer_window.py").is_file())
+            self.assertFalse((plugin / "confirm.luau").exists())
+            again = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
+            self.assertEqual(again.returncode, 0, again.stderr)
+            self.assertIn("updated", again.stdout)
+
     def test_current_wallpaper_is_bundled(self):
         settings = (ROOT / "configs/noctalia/settings.toml").read_text()
         self.assertIn("wallpaperflare.com_wallpaper(22).jpg", settings)

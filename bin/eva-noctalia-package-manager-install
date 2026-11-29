@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Install the Eva launcher provider into the normal Noctalia profile.
+set -Eeuo pipefail
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+source_dir="${root}/configs/noctalia/plugins/apex/package-manager"
+config_home="${NOCTALIA_CONFIG_HOME:-${XDG_CONFIG_HOME:-${HOME}/.config}}"
+data_home="${NOCTALIA_DATA_HOME:-${XDG_DATA_HOME:-${HOME}/.local/share}}"
+config="${config_home}/noctalia/config.toml"
+plugins="${data_home}/noctalia/plugins/apex"
+
+# Never replace a user's plugin registry; an existing registry needs a manual merge.
+existing="$(python3 - "${config}" "${plugins}" <<'PY'
+from pathlib import Path
+import sys
+import tomllib
+
+path = Path(sys.argv[1])
+if path.exists():
+    config = tomllib.loads(path.read_text(encoding="utf-8"))
+    plugins = config.get("plugins", {})
+    if plugins:
+        sources = plugins.get("source", [])
+        if (
+            "apex/package-manager" in plugins.get("enabled", [])
+            and any(
+                source.get("location") == str(Path(sys.argv[2]).resolve())
+                for source in sources
+            )
+        ):
+            print("managed")
+        else:
+            raise SystemExit(f"{path} already defines [plugins]; merge the Eva plugin source manually")
+PY
+)"
+
+mkdir -p -- "${plugins}" "$(dirname -- "${config}")"
+cp -R -- "${source_dir}" "${plugins}/"
+if [[ "${existing}" == managed ]]; then
+    printf 'Eva Noctalia package manager updated in %s\n' "${config}"
+    exit 0
+fi
+python3 - "${config}" "${plugins}" <<'PY'
+from pathlib import Path
+import json
+import sys
+import tomllib
+
+path = Path(sys.argv[1])
+source = Path(sys.argv[2]).resolve()
+original = path.read_text(encoding="utf-8") if path.exists() else ""
+config = tomllib.loads(original)
+if "plugins" in config:
+    raise SystemExit("Refusing to overwrite an existing plugin registry")
+
+sections = []
+if "shell" not in config:
+    sections.append("[shell]\npolkit_agent = true")
+elif "polkit_agent" not in config["shell"]:
+    # Insert before nested shell tables so the key belongs to [shell].
+    start = original.index("[shell]") + len("[shell]")
+    original = original[:start] + "\npolkit_agent = true" + original[start:]
+if "panel" not in config.get("shell", {}):
+    sections.append(
+        '[shell.panel]\ntransparency_mode = "solid"\n'
+        'borders = true\nborder_color = "primary"\nborder_width = 2.0'
+    )
+sections.append(
+    '[plugins]\nenabled = ["apex/package-manager"]\nauto_update = "none"\n\n'
+    '[[plugins.source]]\nname = "eva-local"\nkind = "path"\n'
+    f"location = {json.dumps(str(source))}\nenabled = true\n\n"
+    '[plugin_settings."apex/package-manager"]\nenable_changes = true'
+)
+path.write_text(original.rstrip() + "\n\n" + "\n\n".join(sections) + "\n", encoding="utf-8")
+tomllib.loads(path.read_text(encoding="utf-8"))
+PY
+printf 'Eva Noctalia package manager installed in %s\n' "${config}"

@@ -72,6 +72,8 @@ Path(sys.argv[2]).write_text(content, encoding="utf-8")
 PY
         step_success "Noctalia 5 settings deployed"
     fi
+    "${script_root}/bin/eva-noctalia-package-manager-install"
+    step_success "Noctalia launcher package manager installed"
 
     # 3. Kitty Terminal Configuration
     step_info "Deploying Kitty terminal configuration..."

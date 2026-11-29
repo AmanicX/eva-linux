@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## v2.3 — Noctalia launcher package manager
+
+### Added
+- Bundle `/install` and `/remove` providers for Noctalia's launcher. Search
+  official repositories, the AUR, terminal apps, and managed web apps; list
+  installed desktop apps and terminal apps for removal.
+- Add a movable, solid, accent-bordered GTK confirmation/progress window.
+  Authenticate official package operations through Noctalia's polkit agent;
+  retain interactive terminal-based PKGBUILD review for AUR installs.
+- Create Helium web-app launchers with safely fetched site favicons, optional
+  custom icons, and managed-only removal. Fall back to a browser icon when
+  no usable favicon is available.
+- Add an idempotent Noctalia plugin installer for the normal user profile,
+  with isolated backend and deployment tests.
+
+### Changed
+- Remove packages with `pacman -Rns`, including unused dependencies and
+  saved package config files. Cancellation is a request, not a rollback
+  of an already started pacman transaction.
+- Install the required GTK and Python GObject packages during desktop setup.
+
 ## v2.2 — Optional wallpapers and desktop refresh
 
 ### Added

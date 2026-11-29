@@ -1,0 +1,226 @@
+"""Offline checks for the read-only launcher backend."""
+
+import importlib.util
+from io import BytesIO
+import pathlib
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+FILE = ROOT / "configs/noctalia/plugins/apex/package-manager/backend.py"
+SPEC = importlib.util.spec_from_file_location("noctalia_package_backend", FILE)
+backend = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(backend)
+
+
+class SearchTests(unittest.TestCase):
+    @patch.object(backend, "installed", return_value={"btop", "fzf"})
+    def test_tui_catalog_excludes_installed_apps(self, _installed):
+        names = [row["name"] for row in backend.search("install", "tui", "")]
+        self.assertNotIn("btop", names)
+        self.assertNotIn("fzf", names)
+        self.assertIn("htop", names)
+
+    @patch.object(backend, "installed", return_value={"btop"})
+    def test_remove_tui_only_lists_installed_apps(self, _installed):
+        self.assertEqual(
+            [row["name"] for row in backend.search("remove", "tui", "")],
+            ["btop"],
+        )
+
+    @patch.object(backend, "installed", return_value=set())
+    @patch.object(backend, "command")
+    def test_unsafe_search_is_never_passed_to_a_shell(self, command, _installed):
+        self.assertEqual(backend.search("install", "aur", "; rm -rf /"), [])
+        command.assert_not_called()
+
+    @patch.object(backend, "installed", return_value={"already-there"})
+    @patch.object(backend, "command")
+    def test_search_filters_existing_packages(self, command, _installed):
+        command.return_value.returncode = 0
+        command.return_value.stdout = "already-there\nnew-package\n"
+        self.assertEqual(
+            [row["name"] for row in backend.search("install", "repo", "new")],
+            ["new-package"],
+        )
+        command.assert_called_once_with("pacman", "-Ssq", "new")
+
+    @patch.object(backend, "installed", return_value={"firefox"})
+    @patch.object(backend, "command")
+    def test_empty_repo_query_shows_available_apps(self, command, _installed):
+        command.return_value.returncode = 0
+        command.return_value.stdout = "firefox\nvlc\ngimp\n"
+        self.assertEqual(
+            [row["name"] for row in backend.search("install", "repo", "")],
+            ["vlc", "gimp"],
+        )
+        command.assert_called_once_with("pacman", "-Slq")
+
+    @patch.object(backend, "installed", return_value={"vlc", "paru-bin", "gimp"})
+    @patch.object(backend, "installed_apps", return_value={"vlc", "paru-bin"})
+    def test_remove_lists_only_desktop_apps_including_foreign(self, _apps, _installed):
+        self.assertEqual(
+            [row["name"] for row in backend.search("remove", "packages", "")],
+            ["paru-bin", "vlc"],
+        )
+
+    @patch.object(backend, "command")
+    def test_desktop_app_detection_excludes_libraries(self, command):
+        command.return_value.returncode = 0
+        command.return_value.stdout = (
+            "vlc /usr/share/applications/vlc.desktop\n"
+            "vlc /usr/lib/libvlc.so\n"
+            "glibc /usr/share/doc/glibc/readme\n"
+        )
+        self.assertEqual(backend.installed_apps(), {"vlc"})
+
+    @patch.object(backend, "installed", return_value=set())
+    @patch.object(backend, "command")
+    def test_exact_package_match_is_first(self, command, _installed):
+        command.return_value.returncode = 0
+        command.return_value.stdout = "libvlc\nvlc-plugin-alsa\nvlc\n"
+        self.assertEqual(
+            backend.search("install", "repo", "vlc")[0]["name"],
+            "vlc",
+        )
+
+    @patch.object(backend, "fetch_favicon", return_value=None)
+    def test_webapp_is_managed_and_removed_only_by_its_own_id(self, _favicon):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(backend, "webapp_dir", return_value=pathlib.Path(directory)):
+                backend.apply("install", "web", "Example", "https://example.com/a?x=1%20b")
+                apps = backend.webapps()
+                self.assertEqual(len(apps), 1)
+                self.assertEqual(apps[0]["name"], "Example")
+                entry = pathlib.Path(directory) / apps[0]["subtitle"]
+                self.assertIn("--app=\"https://example.com/a?x=1%%20b\"", entry.read_text())
+                backend.apply("remove", "web", "Example", entry.name)
+                self.assertFalse(entry.exists())
+
+    def test_webapp_rejects_non_https_and_unmanaged_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(backend, "webapp_dir", return_value=pathlib.Path(directory)):
+                with self.assertRaises(ValueError):
+                    backend.apply("install", "web", "Example", "file:///etc/passwd")
+                foreign = pathlib.Path(directory) / "apex-webapp-0000000000000000.desktop"
+                foreign.write_text("[Desktop Entry]\nName=Someone else's app\n")
+                with self.assertRaises(ValueError):
+                    backend.apply("remove", "web", "Someone else's app", foreign.name)
+                self.assertTrue(foreign.exists())
+
+    def test_webapp_writes_and_removes_site_icon(self):
+        image = BytesIO()
+        Image.new("RGBA", (32, 32), (50, 100, 150, 255)).save(image, format="PNG")
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            with patch.object(backend, "webapp_dir", return_value=root / "applications"):
+                with patch.object(backend, "fetch_favicon", return_value=image.getvalue()):
+                    backend.apply("install", "web", "Example", "https://example.com")
+                app = backend.webapps()[0]
+                desktop = root / "applications" / app["subtitle"]
+                icon = root / "icons" / app["subtitle"].replace(".desktop", ".png")
+                self.assertIn(f"Icon={icon}", desktop.read_text())
+                self.assertTrue(icon.is_file())
+                backend.apply("remove", "web", app["name"], app["subtitle"])
+                self.assertFalse(icon.exists())
+
+    def test_custom_icon_overrides_site_icon(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / "custom.png"
+            Image.new("RGB", (32, 32), (4, 8, 16)).save(source)
+            with patch.object(backend, "webapp_dir", return_value=root / "applications"):
+                with patch.object(backend, "fetch_favicon") as fetch:
+                    backend.apply("install", "web", "Example", "https://example.com", str(source))
+                    fetch.assert_not_called()
+                self.assertEqual(len(backend.webapps()), 1)
+
+    @patch.object(backend.socket, "getaddrinfo")
+    def test_favicon_download_rejects_private_destinations(self, addresses):
+        addresses.return_value = [(None, None, None, None, ("127.0.0.1", 443))]
+        self.assertFalse(backend.public_https("https://localhost/favicon.ico"))
+        with self.assertRaises(ValueError):
+            backend.PublicHttpsRedirects().redirect_request(
+                None, None, 302, "redirect", {}, "https://localhost/favicon.ico"
+            )
+
+    @patch.object(backend, "fetch_favicon")
+    def test_refresh_existing_generic_web_icon(self, fetch):
+        image = BytesIO()
+        Image.new("RGBA", (16, 16), (8, 16, 32, 255)).save(image, format="PNG")
+        fetch.return_value = image.getvalue()
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            entry = "apex-webapp-0000000000000000.desktop"
+            applications = root / "applications"
+            applications.mkdir()
+            desktop = applications / entry
+            desktop.write_text(
+                "[Desktop Entry]\nName=Example\n"
+                'Exec=helium-browser --app="https://example.com"\n'
+                "Icon=web-browser\nX-Apex-Managed=true\n"
+            )
+            with patch.object(backend, "webapp_dir", return_value=applications):
+                self.assertTrue(backend.refresh_managed_icon(entry))
+                self.assertIn("Icon=" + str(root / "icons"), desktop.read_text())
+                self.assertFalse(backend.refresh_managed_icon(entry))
+
+    def test_webapp_ignores_symlinks_even_when_marked_managed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            with patch.object(backend, "webapp_dir", return_value=root):
+                target = root / "other.desktop"
+                target.write_text("[Desktop Entry]\nName=Other\nX-Apex-Managed=true\n")
+                link = root / "apex-webapp-0000000000000000.desktop"
+                link.symlink_to(target)
+                self.assertEqual(backend.webapps(), [])
+                with self.assertRaises(ValueError):
+                    backend.apply("remove", "web", "Other", link.name)
+                self.assertTrue(target.exists())
+
+    @patch.object(backend.subprocess, "Popen")
+    @patch.object(backend, "installed", return_value=set())
+    def test_aur_install_keeps_interactive_review(self, _installed, popen):
+        popen.return_value.wait.return_value = 0
+        backend.apply("install", "aur", "example-bin", "")
+        popen.assert_called_once_with(["paru", "-S", "--aur", "example-bin"])
+
+    @patch.object(backend.subprocess, "Popen")
+    @patch.object(backend, "installed", return_value={"installed-package"})
+    def test_remove_cleans_unused_dependencies(self, _installed, popen):
+        popen.return_value.returncode = 0
+        popen.return_value.communicate.return_value = ("", "")
+        backend.apply("remove", "repo", "installed-package", "")
+        self.assertEqual(
+            popen.call_args.args[0],
+            ["pkexec", "pacman", "-Rns", "--noconfirm", "--", "installed-package"],
+        )
+
+    @patch.object(backend.subprocess, "Popen")
+    @patch.object(backend, "installed", return_value=set())
+    def test_repo_install_uses_graphical_polkit_agent(self, _installed, popen):
+        popen.return_value.returncode = 0
+        popen.return_value.communicate.return_value = ("", "")
+        backend.apply("install", "repo", "vlc", "")
+        self.assertEqual(
+            popen.call_args.args[0],
+            ["pkexec", "pacman", "-S", "--needed", "--noconfirm", "--", "vlc"],
+        )
+
+    @patch.object(backend, "installed", return_value={"important"})
+    def test_package_removal_requires_existing_target(self, _installed):
+        with self.assertRaises(ValueError):
+            backend.apply("remove", "repo", "not-installed", "")
+
+    def test_cancel_before_backend_writes_status(self):
+        with tempfile.TemporaryDirectory() as directory:
+            status = pathlib.Path(directory) / "operation-test.json"
+            backend.cancel(str(status))
+            self.assertTrue(status.with_suffix(".cancel").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

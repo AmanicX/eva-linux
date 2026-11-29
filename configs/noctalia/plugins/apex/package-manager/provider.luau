@@ -1,0 +1,132 @@
+--!nonstrict
+local M = {}
+local categories = {
+  install = {
+    { id = "repo", title = "Official packages", subtitle = "Search pacman repositories", glyph = "package" },
+    { id = "aur", title = "AUR packages", subtitle = "Search the AUR with paru", glyph = "package-import" },
+    { id = "tui", title = "Terminal apps", subtitle = "Browse curated TUI packages", glyph = "terminal" },
+    { id = "web", title = "Web app", subtitle = "Create a desktop launcher for a website", glyph = "world" },
+  },
+  remove = {
+    { id = "packages", title = "Packages", subtitle = "All installed packages, including AUR", glyph = "package-export" },
+    { id = "tui", title = "Installed terminal apps", subtitle = "Installed curated TUI packages", glyph = "terminal" },
+    { id = "web", title = "Installed web apps", subtitle = "Web apps made by this plugin", glyph = "world" },
+  },
+}
+local pending = {}
+local serial = 0
+
+local function codeDir()
+  return noctalia.pluginDir() .. "/backend.py"
+end
+
+local function setRows(text, rows)
+  launcher.setResults(text, rows)
+end
+
+function M.query(mode, text)
+  serial += 1
+  local thisSerial = serial
+  pending = {}
+  local query = noctalia.string.trim(text)
+  local category, term = query:match("^(%S+)%s*(.*)$")
+  if not categories[mode] then return end
+  local found = false
+  for _, item in ipairs(categories[mode]) do
+    if item.id == category then found = true end
+  end
+  if not found then
+    -- A bare name after the prefix searches the main package source directly.
+    if #query >= 2 then
+      category = mode == "install" and "repo" or "packages"
+      term = query
+      found = true
+    end
+  end
+  if not found then
+    local rows = {}
+    for _, item in ipairs(categories[mode]) do
+      table.insert(rows, {
+        id = "category:" .. item.id, title = item.title,
+        subtitle = item.subtitle, glyph = item.glyph,
+        -- Launcher retains the active prefix when a result drills in.
+        query = item.id .. " ",
+      })
+    end
+    setRows(text, rows)
+    return
+  end
+  if category == "web" and mode == "install" then
+    setRows(text, {{
+      id = "create:web", title = "Create web app",
+      subtitle = "Enter name and HTTPS URL in the confirmation panel", glyph = "world",
+    }})
+    return
+  end
+  if category == "aur" and mode == "install" and #term < 2 then
+    setRows(text, {{ id = "hint", title = "Type at least 2 characters",
+      subtitle = "Search " .. category .. " packages", glyph = "search" }})
+    return
+  end
+
+  setRows(text, {{ id = "loading", title = "Searching…", glyph = "loader" }})
+  local started = noctalia.runAsync({ "python3", codeDir(), "search", mode, category, term }, function(result)
+    if thisSerial ~= serial then return end
+    if result.exitCode ~= 0 then
+      setRows(text, {{ id = "error", title = "Search failed",
+        subtitle = result.stderr or "", glyph = "alert-circle" }})
+      return
+    end
+    local ok, rows = pcall(noctalia.json.decode, result.stdout)
+    if not ok or type(rows) ~= "table" then
+      setRows(text, {{ id = "error", title = "Invalid search response", glyph = "alert-circle" }})
+      return
+    end
+    local display = {}
+    for index, row in ipairs(rows) do
+      local id = "item:" .. index
+      pending[id] = { mode = mode, category = category, name = row.name,
+        subtitle = row.subtitle }
+      local glyph = "package"
+      if category == "tui" then glyph = "terminal" end
+      if category == "web" then glyph = "world" end
+      table.insert(display, { id = id, title = row.name,
+        subtitle = row.subtitle, glyph = glyph })
+    end
+    if #display == 0 then
+      display[1] = { id = "empty", title = "No results", glyph = "search" }
+    end
+    setRows(text, display)
+  end)
+  if not started then
+    setRows(text, {{ id = "error", title = "Could not start search", glyph = "alert-circle" }})
+  end
+end
+
+function M.activate(mode, id)
+  local selected = pending[id]
+  if id == "create:web" and mode == "install" then
+    selected = { mode = "install", category = "web", name = "", subtitle = "" }
+  end
+  if selected then
+    local dir = noctalia.pluginDataDir()
+    local payload = noctalia.json.encode(selected)
+    if not dir or not payload then
+      noctalia.notifyError("Package manager", "Could not open installer window")
+      return
+    end
+    local started = noctalia.runAsync({
+      "python3", noctalia.pluginDir() .. "/installer_window.py",
+      payload, dir,
+      noctalia.getConfig("enable_changes") == true and "true" or "false",
+      noctalia.getColor("primary") or "#D95757",
+      "#0B0E13",
+      noctalia.getColor("on_surface") or "#FFFFFF",
+    })
+    if not started then
+      noctalia.notifyError("Package manager", "Could not start installer window")
+    end
+  end
+end
+
+return M

@@ -1,4 +1,4 @@
-# Eva Linux v2.2 desktop installer
+# Eva Linux v2.3 desktop installer
 
 Eva Linux configures an existing x86_64 Arch installation. It does not create
 an ISO, partition disks, install a base OS, or replace the bootloader.

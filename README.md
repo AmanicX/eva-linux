@@ -1,4 +1,4 @@
-<h1 align="center">✦ Eva Linux v2.2</h1>
+<h1 align="center">✦ Eva Linux v2.3</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -22,33 +22,38 @@
 
 **Eva Linux is NOT an ISO.** It is a modular, script-based desktop setup installer.
 
-**v2.2 adds your choice of wallpaper download, the Oasis Abyss desktop theme,
-the 1_shell Zsh prompt, and Luciole as the file manager.** The one-command
-installer fetches only the default wallpaper unless you request the full set.
-It also includes the post-v2.1 installer, keybind, backup, and GRUB reliability
-fixes. See [CHANGELOG.md](CHANGELOG.md) for details.
+**v2.3 adds a Noctalia launcher package manager** with `/install` and `/remove`,
+web-app site icons and optional custom icons, and a movable confirmation window.
+Removal uses `pacman -Rns`. The v2.2 wallpaper, desktop theme, Zsh prompt, and
+Luciole additions remain included. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 > **Existing v2.0 installations:** Updating Git alone does not replace installed
 > helpers or sudoers files. Remove the old wallpaper rule before using sync
 > again; follow the [security upgrade instructions](docs/SECURITY.md).
 
-### Upgrading from v2.0 or v2.1
+### Upgrading from v2.0–v2.2
 
 1. Save your files and review [backup and restore limits](docs/RESTORATION.md).
    The installer offers a desktop configuration backup; it is not a full-system
    rollback. Back up personal dotfiles and wallpapers separately.
 2. If upgrading from v2.0, follow [the wallpaper security upgrade](docs/SECURITY.md)
    to remove the old passwordless `cp` rule before using wallpaper sync.
-3. Re-run the v2.2 installer using the one-command option below, or check out
-   `v2.2` and run `./setup.sh`. A Git update alone does not replace installed
+3. Re-run the v2.3 installer using the one-command option below, or check out
+   `v2.3` and run `./setup.sh`. A Git update alone does not replace installed
    binaries, sudoers rules, services, or desktop configuration.
 4. Keep the backup prompt enabled. Setup replaces shipped desktop configs,
    including Niri keybinds and Kitty settings. It preserves an existing
    `~/.zshrc` and does not uninstall Nautilus or Dolphin if already present.
    `Super + E` now opens Luciole; your existing file manager remains available.
 5. Log out and back in after setup. Check `Super + E`, `Super + Enter`, the
-   wallpaper picker, and the installer verification summary. On a fresh Arch
-   install, test boot and login before relying on the machine.
+    wallpaper picker, and the installer verification summary. On a fresh Arch
+    install, test boot and login before relying on the machine.
+
+If you only want the launcher feature on an existing Eva desktop, run
+`./bin/eva-noctalia-package-manager-install` and restart Noctalia. The script
+preserves an unrelated existing Noctalia plugin registry and asks you to merge
+it manually. Web apps require `helium-browser`; official operations use the
+Noctalia polkit agent, while AUR installation requires `paru`.
 
 Luciole currently comes from the `luciole-git` AUR package when no official
 `luciole` package exists. It is a developing upstream project; review the AUR
@@ -79,6 +84,7 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 - **Capsule Top Bar:** Clean top bar displaying launcher, wallpaper selector, active window title, clock, media widgets, and hardware stats.
 - **Control Center:** Unified panel for Wi-Fi, Bluetooth, Audio sinks, Night Light, Caffeine, and power modes.
 - **Material You / Community Themes:** Oasis Abyss is the default community palette; wallpaper-derived colors remain available in Noctalia Settings.
+- **Launcher package manager:** `/install` searches official, AUR, terminal, and web apps; `/remove` lists installed apps. A movable, solid confirmation window uses Noctalia's accent and authentication. Package removal uses `pacman -Rns`; AUR installs retain interactive PKGBUILD review. Web apps fetch site favicons or accept a custom icon (requires `helium-browser`). Reinstall the plugin with `bin/eva-noctalia-package-manager-install`.
 
 ### 3. Native Keybind Cheatsheet & Live Editor
 <p align="center">
@@ -137,7 +143,7 @@ Clone the repository and run the setup script:
 ```bash
 git clone https://github.com/AmanicX/eva-linux.git
 cd eva-linux
-git switch --detach v2.2
+git switch --detach v2.3
 ./setup.sh
 ```
 
