@@ -269,9 +269,13 @@ def apply(mode, category, name, extra, custom_icon=""):
     elif category == "aur":
         if name in current:
             raise ValueError("Package is already installed")
-        # Keep paru interactive in a terminal. Never skip PKGBUILD review.
+        # Keep a terminal for sudo's password prompt, but accept paru menus
+        # automatically. This explicitly skips review of untrusted PKGBUILDs.
         global ACTIVE_CHILD
-        ACTIVE_CHILD = subprocess.Popen(["paru", "-S", "--aur", name])
+        ACTIVE_CHILD = subprocess.Popen([
+            "paru", "-S", "--aur", "--needed", "--noconfirm",
+            "--skipreview", "--noupgrademenu", "--sudoloop", "--", name,
+        ])
         result = ACTIVE_CHILD.wait()
         ACTIVE_CHILD = None
         if result:

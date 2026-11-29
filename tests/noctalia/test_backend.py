@@ -183,10 +183,13 @@ class SearchTests(unittest.TestCase):
 
     @patch.object(backend.subprocess, "Popen")
     @patch.object(backend, "installed", return_value=set())
-    def test_aur_install_keeps_interactive_review(self, _installed, popen):
+    def test_aur_install_skips_review_and_confirmation(self, _installed, popen):
         popen.return_value.wait.return_value = 0
         backend.apply("install", "aur", "example-bin", "")
-        popen.assert_called_once_with(["paru", "-S", "--aur", "example-bin"])
+        popen.assert_called_once_with([
+            "paru", "-S", "--aur", "--needed", "--noconfirm",
+            "--skipreview", "--noupgrademenu", "--sudoloop", "--", "example-bin",
+        ])
 
     @patch.object(backend.subprocess, "Popen")
     @patch.object(backend, "installed", return_value={"installed-package"})

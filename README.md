@@ -84,7 +84,7 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 - **Capsule Top Bar:** Clean top bar displaying launcher, wallpaper selector, active window title, clock, media widgets, and hardware stats.
 - **Control Center:** Unified panel for Wi-Fi, Bluetooth, Audio sinks, Night Light, Caffeine, and power modes.
 - **Material You / Community Themes:** Oasis Abyss is the default community palette; wallpaper-derived colors remain available in Noctalia Settings.
-- **Launcher package manager:** `/install` searches official, AUR, terminal, and web apps; `/remove` lists installed apps. A movable, solid confirmation window uses Noctalia's accent and authentication. Package removal uses `pacman -Rns`; AUR installs retain interactive PKGBUILD review. Web apps fetch site favicons or accept a custom icon (requires `helium-browser`). Reinstall the plugin with `bin/eva-noctalia-package-manager-install`.
+- **Launcher package manager:** `/install` searches official, AUR, terminal, and web apps; `/remove` lists installed apps. A movable, solid confirmation window uses Noctalia's accent and authentication. Package removal uses `pacman -Rns`; AUR installs automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps fetch site favicons or accept a custom icon (requires `helium-browser`). Reinstall the plugin with `bin/eva-noctalia-package-manager-install`.
 
 ### 3. Native Keybind Cheatsheet & Live Editor
 <p align="center">

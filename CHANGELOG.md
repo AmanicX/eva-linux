@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+- AUR installs now accept `paru` confirmation menus automatically and skip
+  PKGBUILD review. The terminal remains for password entry; untrusted AUR
+  build scripts are no longer paused for inspection.
+
 ## v2.3 — Noctalia launcher package manager
 
 ### Added

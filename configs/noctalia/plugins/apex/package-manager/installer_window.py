@@ -94,7 +94,7 @@ class Installer:
             box.append(warning)
         if selection["category"] == "aur" and selection["mode"] == "install":
             warning = Gtk.Label(
-                label="AUR build scripts are untrusted. Review the PKGBUILD in the terminal.",
+                label="AUR build scripts are untrusted. PKGBUILD review and confirmation prompts will be skipped.",
                 xalign=0, wrap=True,
             )
             box.append(warning)
@@ -167,7 +167,7 @@ class Installer:
             args.append(self.custom_icon.get_text().strip())
         self.running = True
         self.status.set_label(
-            "Review the build in the terminal." if self.selection["category"] == "aur"
+            "Installing in terminal. Enter your password if prompted." if self.selection["category"] == "aur"
             else "Creating web app…" if self.selection["category"] == "web"
             else "Working… Authenticate in the password popup."
         )
