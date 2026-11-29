@@ -3,7 +3,7 @@ local M = {}
 local categories = {
   install = {
     { id = "repo", title = "Official packages", subtitle = "Search pacman repositories", glyph = "package" },
-    { id = "aur", title = "AUR packages", subtitle = "Search the AUR with paru", glyph = "package-import" },
+    { id = "aur", title = "AUR packages", subtitle = "Search the AUR with paru or yay", glyph = "package-import" },
     { id = "tui", title = "Terminal apps", subtitle = "Browse curated TUI packages", glyph = "terminal" },
     { id = "web", title = "Web app", subtitle = "Create a desktop launcher for a website", glyph = "world" },
   },

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  ✦ Eva Linux v2.3 — Desktop Setup Installer Entrypoint
+#  ✦ Eva Linux v2.4 — Desktop Setup Installer Entrypoint
 #  https://github.com/AmanicX/eva-linux
 # ==============================================================================
 

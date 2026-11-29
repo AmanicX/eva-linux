@@ -183,13 +183,38 @@ class SearchTests(unittest.TestCase):
 
     @patch.object(backend.subprocess, "Popen")
     @patch.object(backend, "installed", return_value=set())
-    def test_aur_install_skips_review_and_confirmation(self, _installed, popen):
+    @patch.object(backend, "aur_helper", return_value="paru")
+    def test_aur_install_skips_review_and_confirmation(self, _helper, _installed, popen):
         popen.return_value.wait.return_value = 0
         backend.apply("install", "aur", "example-bin", "")
         popen.assert_called_once_with([
             "paru", "-S", "--aur", "--needed", "--noconfirm",
-            "--skipreview", "--noupgrademenu", "--sudoloop", "--", "example-bin",
+            "--sudoloop", "--skipreview", "--noupgrademenu", "--", "example-bin",
         ])
+
+    @patch.object(backend.shutil, "which", side_effect=lambda name: "/usr/bin/yay" if name == "yay" else None)
+    @patch.object(backend.subprocess, "Popen")
+    @patch.object(backend, "installed", return_value=set())
+    def test_yay_install_avoids_interactive_menus(self, _installed, popen, _which):
+        popen.return_value.wait.return_value = 0
+        backend.apply("install", "aur", "example-bin", "")
+        popen.assert_called_once_with([
+            "yay", "-S", "--aur", "--needed", "--noconfirm", "--sudoloop",
+            "--answerclean", "None", "--answerdiff", "None",
+            "--answeredit", "None", "--answerupgrade", "None",
+            "--cleanmenu=false", "--diffmenu=false", "--editmenu=false",
+            "--", "example-bin",
+        ])
+        with patch.object(backend, "command") as command:
+            command.return_value.returncode = 0
+            command.return_value.stdout = "example-bin\n"
+            self.assertEqual(backend.search("install", "aur", "exam")[0]["name"], "example-bin")
+            command.assert_any_call("yay", "-Ssq", "--aur", "exam")
+
+    @patch.object(backend.shutil, "which", return_value=None)
+    def test_missing_aur_helper_gives_clear_error(self, _which):
+        with self.assertRaisesRegex(RuntimeError, "paru or yay"):
+            backend.aur_helper()
 
     @patch.object(backend.subprocess, "Popen")
     @patch.object(backend, "installed", return_value={"installed-package"})

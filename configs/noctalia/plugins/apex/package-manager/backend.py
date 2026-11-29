@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import shutil
 import socket
 import subprocess
 import sys
@@ -42,6 +43,14 @@ POPULAR = (
 NAME = re.compile(r"^[a-zA-Z0-9@._+:-]{1,120}$")
 WEBAPP_ID = re.compile(r"^apex-webapp-([a-f0-9]{16})[.]desktop$")
 ACTIVE_CHILD = None
+
+
+def aur_helper():
+    """Prefer paru when both helpers are available; yay is equally supported."""
+    for helper in ("paru", "yay"):
+        if shutil.which(helper):
+            return helper
+    raise RuntimeError("Install paru or yay to search and install AUR packages")
 
 
 class Cancelled(Exception):
@@ -269,17 +278,26 @@ def apply(mode, category, name, extra, custom_icon=""):
     elif category == "aur":
         if name in current:
             raise ValueError("Package is already installed")
-        # Keep a terminal for sudo's password prompt, but accept paru menus
-        # automatically. This explicitly skips review of untrusted PKGBUILDs.
+        # Keep a terminal for sudo's password prompt; do not pause for AUR
+        # menus or PKGBUILD review. The UI warns about this security tradeoff.
         global ACTIVE_CHILD
+        helper = aur_helper()
+        flags = (
+            ["--skipreview", "--noupgrademenu"] if helper == "paru"
+            else [
+                "--answerclean", "None", "--answerdiff", "None",
+                "--answeredit", "None", "--answerupgrade", "None",
+                "--cleanmenu=false", "--diffmenu=false", "--editmenu=false",
+            ]
+        )
         ACTIVE_CHILD = subprocess.Popen([
-            "paru", "-S", "--aur", "--needed", "--noconfirm",
-            "--skipreview", "--noupgrademenu", "--sudoloop", "--", name,
+            helper, "-S", "--aur", "--needed", "--noconfirm",
+            "--sudoloop", *flags, "--", name,
         ])
         result = ACTIVE_CHILD.wait()
         ACTIVE_CHILD = None
         if result:
-            raise RuntimeError("AUR install failed or was cancelled")
+            raise RuntimeError(f"{helper} install failed or was cancelled")
         return
     else:
         if name in current:
@@ -388,7 +406,7 @@ def search(mode, category, term):
         ]
     if len(query) < 2 or not NAME.fullmatch(term):
         return []
-    argv = ("paru", "-Ssq", "--aur", term) if category == "aur" else ("pacman", "-Ssq", term)
+    argv = (aur_helper(), "-Ssq", "--aur", term) if category == "aur" else ("pacman", "-Ssq", term)
     result = command(*argv)
     if result.returncode:
         # Package managers return 1 when no search results exist.

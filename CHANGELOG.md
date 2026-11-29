@@ -2,10 +2,15 @@
 
 ## Unreleased
 
+## v2.4 — AUR helper compatibility
+
 ### Changed
-- AUR installs now accept `paru` confirmation menus automatically and skip
-  PKGBUILD review. The terminal remains for password entry; untrusted AUR
-  build scripts are no longer paused for inspection.
+- AUR installs accept confirmation menus automatically and skip PKGBUILD
+  review. The terminal remains for password entry; untrusted AUR build scripts
+  are no longer paused for inspection.
+- Detect `paru` or `yay` for AUR search and installation, with helper-specific
+  noninteractive menu flags. Prefer `paru` when both are installed; clearly
+  report when neither is available.
 
 ## v2.3 — Noctalia launcher package manager
 

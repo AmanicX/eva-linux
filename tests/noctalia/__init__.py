@@ -1,0 +1,1 @@
+"""Noctalia launcher regression tests."""
