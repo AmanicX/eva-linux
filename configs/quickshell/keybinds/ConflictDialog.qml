@@ -20,8 +20,10 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#fa101015"
-        radius: 16
+        color: "#0b0e13"
+        radius: 8
+        border.width: 2
+        border.color: dialog.accent
         MouseArea { anchors.fill: parent }
 
         ColumnLayout {

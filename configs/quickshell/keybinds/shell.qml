@@ -12,17 +12,17 @@ ShellRoot {
     readonly property string fg: "#f4f4f5"
     readonly property string fgSecondary: "#e4e4e7"
     readonly property string muted: "#a1a1aa"
-    readonly property string faint: "#71717a"
-    readonly property string hairline: "#1affffff"
-    readonly property string cardBg: "#0e0e14aa"
-    readonly property string searchBg: "#35000000"
-    readonly property string itemBg: "#18000000"
-    readonly property string itemHoverBg: "#35000000"
-    readonly property string itemSelectedBg: "#28d06666"
-    readonly property string keycapBg: "#40000000"
-    readonly property string keycapBorder: "#26ffffff"
-    readonly property string accent: "#d06666"
-    readonly property string accentBg: "#33d06666"
+    readonly property string faint: "#a0a8b4"
+    readonly property string hairline: "#39404a"
+    readonly property string cardBg: "#0b0e13"
+    readonly property string searchBg: "#171b23"
+    readonly property string itemBg: "#11151d"
+    readonly property string itemHoverBg: "#202632"
+    readonly property string itemSelectedBg: "#392029"
+    readonly property string keycapBg: "#252b36"
+    readonly property string keycapBorder: "#5b6472"
+    readonly property string accent: "#d95757"
+    readonly property string accentBg: "#713339"
     readonly property string accentHover: "#e07878"
     readonly property string warning: "#fbbf24"
     readonly property string errorColor: "#f87171"
@@ -34,7 +34,7 @@ ShellRoot {
     property bool mapped: false
     property string query: ""
     property string activeCategory: "All"
-    property int selectedIndex: 0
+    property int selectedIndex: 1
     property var expandedGroups: ({})
 
     // Capture state
@@ -159,6 +159,11 @@ ShellRoot {
         return indices;
     }
 
+    function selectFirst() {
+        selectedIndex = selectableIndices.length > 0 ? selectableIndices[0] : -1;
+        shortcutsList.positionViewAtBeginning();
+    }
+
     // ------------------------------------------------------------ Processes for Conflict & Apply
     Process {
         id: checkConflictProc
@@ -271,7 +276,7 @@ ShellRoot {
     function reset() {
         query = "";
         activeCategory = "All";
-        selectedIndex = 0;
+        selectedIndex = 1;
         searchInput.text = "";
         isCapturing = false;
         editingItem = null;
@@ -522,7 +527,7 @@ ShellRoot {
         // Dark dimming backdrop
         Rectangle {
             anchors.fill: parent
-            color: "#66000000"
+            color: "#40000000"
             opacity: root.shown ? 1 : 0
             Behavior on opacity {
                 NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
@@ -537,12 +542,12 @@ ShellRoot {
         Rectangle {
             id: mainCard
             anchors.centerIn: parent
-            width: Math.min(parent.width - 64, 1140)
-            height: Math.min(parent.height - 64, 820)
-            radius: 16
+            width: Math.min(parent.width - 40, 1060)
+            height: Math.min(parent.height - 40, 760)
+            radius: 10
             color: root.cardBg
-            border.width: 1
-            border.color: root.hairline
+            border.width: 2
+            border.color: root.accent
             clip: true
 
             opacity: root.shown ? 1 : 0
@@ -561,8 +566,8 @@ ShellRoot {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 24
-                spacing: 16
+                anchors.margins: 22
+                spacing: 14
 
                 // ------------------------------------------------ Header
                 RowLayout {
@@ -597,10 +602,10 @@ ShellRoot {
 
                     // Total Badge
                     Rectangle {
-                        radius: 12
-                        color: "#50000000"
+                        radius: 7
+                        color: root.searchBg
                         border.width: 1
-                        border.color: "#26ffffff"
+                        border.color: root.hairline
                         implicitWidth: totalLabel.implicitWidth + 20
                         implicitHeight: 28
 
@@ -616,12 +621,12 @@ ShellRoot {
 
                     // Close Button
                     Rectangle {
-                        width: 28
-                        height: 28
-                        radius: 14
-                        color: closeArea.containsMouse ? "#33ffffff" : "#50000000"
+                        width: 32
+                        height: 32
+                        radius: 8
+                        color: closeArea.containsMouse ? root.accent : root.searchBg
                         border.width: 1
-                        border.color: "#26ffffff"
+                        border.color: closeArea.containsMouse ? root.accent : root.hairline
 
                         Text {
                             anchors.centerIn: parent
@@ -644,7 +649,7 @@ ShellRoot {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 46
-                    radius: 12
+                    radius: 8
                     color: root.searchBg
                     border.width: 1
                     border.color: searchInput.activeFocus ? root.accent : root.hairline
@@ -678,7 +683,7 @@ ShellRoot {
 
                             onTextChanged: {
                                 root.query = text;
-                                root.selectedIndex = 0;
+                                root.selectFirst();
                             }
 
                             Text {
@@ -743,7 +748,7 @@ ShellRoot {
 
                         Rectangle {
                             radius: 4
-                            color: "#22222a"
+                            color: root.keycapBg
                             border.width: 1
                             border.color: root.hairline
                             implicitWidth: escHint.implicitWidth + 8
@@ -779,11 +784,11 @@ ShellRoot {
                             Rectangle {
                                 property bool active: root.activeCategory === modelData
                                 height: 30
-                                radius: 15
+                                radius: 8
                                 implicitWidth: catText.implicitWidth + 24
-                                color: active ? root.accent : (catMouse.containsMouse ? "#66000000" : "#50000000")
+                                color: active ? root.accent : (catMouse.containsMouse ? root.itemHoverBg : root.searchBg)
                                 border.width: 1
-                                border.color: active ? root.accent : "#26ffffff"
+                                border.color: active ? root.accent : root.hairline
 
                                 Text {
                                     id: catText
@@ -802,7 +807,7 @@ ShellRoot {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         root.activeCategory = modelData;
-                                        root.selectedIndex = 0;
+                                        root.selectFirst();
                                     }
                                 }
                             }
@@ -884,10 +889,28 @@ ShellRoot {
                                 property bool isHovered: itemMouse.containsMouse
                                 color: isSelected ? root.itemSelectedBg : (isHovered ? root.itemHoverBg : root.itemBg)
                                 border.width: 1
-                                border.color: isSelected ? root.accent : (isHovered ? "#30ffffff" : root.hairline)
+                                border.color: isSelected ? root.accent : (isHovered ? root.keycapBorder : root.hairline)
 
                                 Behavior on color { ColorAnimation { duration: 100 } }
                                 Behavior on border.color { ColorAnimation { duration: 100 } }
+
+                                MouseArea {
+                                    id: itemMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.selectedIndex = index;
+                                        if (modelData.isGroup && modelData.data) {
+                                            var cur = !!root.expandedGroups[modelData.data.id];
+                                            var m = Object.assign({}, root.expandedGroups);
+                                            m[modelData.data.id] = !cur;
+                                            root.expandedGroups = m;
+                                        } else if (modelData.data && modelData.data.editable) {
+                                            root.startCapture(modelData.data);
+                                        }
+                                    }
+                                }
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -968,9 +991,9 @@ ShellRoot {
                                     Rectangle {
                                         visible: !modelData.isSubItem && !modelData.isHeader
                                         radius: 6
-                                        color: "#50000000"
+                                        color: root.searchBg
                                         border.width: 1
-                                        border.color: "#26ffffff"
+                                        border.color: root.hairline
                                         implicitWidth: catBadge.implicitWidth + 12
                                         implicitHeight: 22
 
@@ -988,9 +1011,9 @@ ShellRoot {
                                     Rectangle {
                                         visible: !!modelData.isGroup
                                         radius: 6
-                                        color: expandArea.containsMouse ? "#33ffffff" : "#50000000"
+                                        color: expandArea.containsMouse ? root.itemHoverBg : root.searchBg
                                         border.width: 1
-                                        border.color: "#26ffffff"
+                                        border.color: root.hairline
                                         implicitWidth: expandText.implicitWidth + 14
                                         implicitHeight: 24
 
@@ -999,7 +1022,9 @@ ShellRoot {
                                             spacing: 4
                                             Text {
                                                 id: expandText
-                                                text: (modelData.data && root.expandedGroups[modelData.data.id]) ? "▲ Collapse" : "▼ 9 binds"
+                                                text: (modelData.data && root.expandedGroups[modelData.data.id])
+                                                    ? "▲ Collapse"
+                                                    : "▼ " + (modelData.data && modelData.data.sub_items ? modelData.data.sub_items.length : 0) + " binds"
                                                 color: root.accent
                                                 font.family: "Adwaita Sans"
                                                 font.pixelSize: 10
@@ -1027,9 +1052,9 @@ ShellRoot {
                                     Rectangle {
                                         visible: !modelData.isHeader && (modelData.data ? modelData.data.editable : false) && !modelData.isGroup
                                         radius: 6
-                                        color: editArea.containsMouse ? root.accent : "#40000000"
+                                        color: editArea.containsMouse ? root.accent : root.searchBg
                                         border.width: 1
-                                        border.color: editArea.containsMouse ? root.accent : "#26ffffff"
+                                        border.color: editArea.containsMouse ? root.accent : root.hairline
                                         implicitWidth: editLabel.implicitWidth + 20
                                         implicitHeight: 24
 
@@ -1056,23 +1081,6 @@ ShellRoot {
                                     }
                                 }
 
-                                MouseArea {
-                                    id: itemMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.selectedIndex = index;
-                                        if (modelData.isGroup && modelData.data) {
-                                            var cur = !!root.expandedGroups[modelData.data.id];
-                                            var m = Object.assign({}, root.expandedGroups);
-                                            m[modelData.data.id] = !cur;
-                                            root.expandedGroups = m;
-                                        } else if (modelData.data && modelData.data.editable) {
-                                            root.startCapture(modelData.data);
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
@@ -1151,8 +1159,10 @@ ShellRoot {
                 id: captureOverlay
                 visible: root.isCapturing
                 anchors.fill: parent
-                color: "#f5101015"
-                radius: 16
+                color: root.cardBg
+                radius: 8
+                border.width: 2
+                border.color: root.accent
 
                 ColumnLayout {
                     anchors.centerIn: parent
@@ -1213,7 +1223,7 @@ ShellRoot {
                         Layout.preferredWidth: Math.max(300, keycapRow.implicitWidth + 40)
                         Layout.preferredHeight: 72
                         radius: 12
-                        color: "#181820"
+                        color: root.searchBg
                         border.width: 2
                         border.color: root.accent
 
@@ -1259,9 +1269,9 @@ ShellRoot {
                             Rectangle {
                                 height: 38
                                 radius: 8
-                                color: "#252530"
+                                color: root.keycapBg
                                 border.width: 1
-                                border.color: "#404050"
+                                border.color: root.keycapBorder
                                 implicitWidth: keyPrompt.implicitWidth + 20
 
                                 Text {
@@ -1291,7 +1301,7 @@ ShellRoot {
                         width: 120
                         height: 34
                         radius: 8
-                        color: cancelArea.containsMouse ? "#33ffffff" : "#22222a"
+                        color: cancelArea.containsMouse ? root.itemHoverBg : root.searchBg
                         border.width: 1
                         border.color: root.hairline
 
