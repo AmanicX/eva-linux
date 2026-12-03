@@ -1,4 +1,4 @@
-<h1 align="center">✦ Eva Linux v2.4</h1>
+<h1 align="center">✦ Eva Linux v2.5</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -31,15 +31,15 @@ Luciole additions remain included. See [CHANGELOG.md](CHANGELOG.md) for details.
 > helpers or sudoers files. Remove the old wallpaper rule before using sync
 > again; follow the [security upgrade instructions](docs/SECURITY.md).
 
-### Upgrading from v2.0–v2.3
+### Upgrading from v2.0–v2.4
 
 1. Save your files and review [backup and restore limits](docs/RESTORATION.md).
    The installer offers a desktop configuration backup; it is not a full-system
    rollback. Back up personal dotfiles and wallpapers separately.
 2. If upgrading from v2.0, follow [the wallpaper security upgrade](docs/SECURITY.md)
    to remove the old passwordless `cp` rule before using wallpaper sync.
-3. Re-run the v2.4 installer using the one-command option below, or check out
-   `v2.4` and run `./setup.sh`. A Git update alone does not replace installed
+3. Re-run the v2.5 installer using the one-command option below, or check out
+   `v2.5` and run `./setup.sh`. A Git update alone does not replace installed
    binaries, sudoers rules, services, or desktop configuration.
 4. Keep the backup prompt enabled. Setup replaces shipped desktop configs,
    including Niri keybinds and Kitty settings. It preserves an existing
@@ -86,8 +86,8 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 - **Kitty Terminal & LazyVim:** GPU-accelerated terminal paired with a full-featured Neovim development environment.
 - **Zsh & Oh My Posh:** Kitty starts Zsh with the 1_shell prompt, completion, history, autosuggestions, and syntax highlighting. A fresh `~/.zshrc` is installed only when absent; existing shell files stay untouched. Add personal aliases to `~/.zshrc.local`.
 - **Wallpapers & Theme:** Selects the Oasis Abyss community palette and current wallpaper by default. The one-command bootstrap fetches only that wallpaper; optionally fetch and install all 374 bundled wallpapers (roughly 827 MB). A standard full Git clone downloads all wallpapers regardless of installer choice.
-- **Pure Upstream Theming:** Upstream [SilentSDDM](https://github.com/uiriansan/SilentSDDM) login greeter and [HyperFluent](https://github.com/Coopydood/HyperFluent-GRUB-Theme) GRUB bootloader theme, customized exclusively with background wallpaper synchronization.
-- **Automated Wallpaper Synchronization:** Changing your desktop wallpaper in Noctalia automatically updates your SDDM login screen and GRUB bootloader background safely without running `grub-mkconfig`.
+- **Greeter Presets:** Preview or select any of 16 [SilentSDDM](https://github.com/uiriansan/SilentSDDM) presets; [HyperFluent](https://github.com/Coopydood/HyperFluent-GRUB-Theme) GRUB and the desktop follow the selected preset's wallpaper rules.
+- **Automated Wallpaper Synchronization:** For non-animated presets, changing your desktop wallpaper in Noctalia updates SDDM and GRUB without running `grub-mkconfig`. Rei, Ken, and Silvia keep their greeter videos and use their bundled still frames on desktop and GRUB.
 
 ---
 
@@ -115,8 +115,8 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 
 ### 4. Restricted Wallpaper Synchronization
 - The user-session watcher detects wallpaper changes made through Noctalia.
-- **SilentSDDM:** Updates `/usr/share/sddm/themes/silent/backgrounds/eva-wallpaper.jpg`. Theme layout, fonts, and controls remain 100% upstream-identical.
-- **HyperFluent GRUB:** Updates `/boot/grub/themes/hyperfluent/background.png`. Wallpaper sync never runs `grub-mkconfig`; initial GRUB theme installation does.
+- **SilentSDDM:** Non-animated presets use `/usr/share/sddm/themes/silent/backgrounds/eva-wallpaper.jpg`; the three animated presets retain their videos.
+- **HyperFluent GRUB:** Updates `/boot/grub/themes/hyperfluent/background.png` with the desktop wallpaper or the selected animated preset's still frame. Wallpaper sync never runs `grub-mkconfig`; initial GRUB theme installation does.
 - Images are converted as your user and passed as bytes to a fixed-destination helper. There is no passwordless general-purpose `cp` grant. Failed configured backends return an error; absent optional themes are skipped.
 
 ### 5. Robust Backup & Restoration
@@ -138,8 +138,7 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 ### Method 1: Quick Bootstrap (Latest main)
 One command does the full setup; you do not need to clone the repository first.
 The bootstrap fetches the repository itself. Review the script before piping it
-to Bash. Until these local changes are published, this URL installs the current
-GitHub `main`, not this checkout:
+to Bash. This URL installs the current GitHub `main`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AmanicX/eva-linux/main/install.sh | bash
@@ -161,7 +160,7 @@ Clone the repository and run the setup script:
 ```bash
 git clone https://github.com/AmanicX/eva-linux.git
 cd eva-linux
-git switch --detach v2.4
+git switch --detach v2.5
 ./setup.sh
 ```
 
