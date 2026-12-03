@@ -8,12 +8,39 @@ import argparse
 import io
 import subprocess
 import tomllib
+import re
 
 DEFAULT_WALLPAPER = os.path.expanduser("~/Pictures/Wallpapers/eva-crimson-temple.jpg")
 NOCTALIA_SETTINGS = os.path.expanduser("~/.local/state/noctalia/settings.toml")
 SDDM_THEME_DIR = "/usr/share/sddm/themes/silent"
 GRUB_THEME_DIR = "/boot/grub/themes/hyperfluent"
 INSTALL_HELPER = "/usr/local/libexec/eva-wallpaper-install"
+ANIMATED = frozenset({"ken", "rei", "silvia"})
+
+
+def animated_still():
+    """The root-owned selected eva.conf is authoritative; never trust user state."""
+    try:
+        with open(f"{SDDM_THEME_DIR}/configs/eva.conf", encoding="utf-8") as file:
+            content = file.read()
+        backgrounds = re.findall(r'(?m)^background\s*=\s*"([^"]+)"\s*$', content)
+        if len(backgrounds) == 2 and backgrounds[0] == backgrounds[1]:
+            for name in ANIMATED:
+                if backgrounds[0] == f"{name}.mp4":
+                    still = f"{SDDM_THEME_DIR}/backgrounds/{name}.png"
+                    return still if os.path.isfile(still) else None
+    except OSError:
+        pass
+    return None
+
+
+def has_animated_background():
+    try:
+        with open(f"{SDDM_THEME_DIR}/configs/eva.conf", encoding="utf-8") as file:
+            content = file.read()
+        return any(content.count(f'background = "{name}.mp4"') == 2 for name in ANIMATED)
+    except OSError:
+        return False
 
 def get_noctalia_wallpaper():
     """Retrieve current wallpaper from Noctalia CLI or settings.toml."""
@@ -75,12 +102,19 @@ def install_image(wallpaper_path, target):
 def sync_sddm(wallpaper_path):
     if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/eva.conf"):
         return None, "Eva SilentSDDM preset not configured; skipped"
+    if has_animated_background():
+        return None, "Animated greeter background retained"
     return install_image(wallpaper_path, "sddm")
 
 
 def sync_grub(wallpaper_path):
     if not os.path.isfile(f"{GRUB_THEME_DIR}/theme.txt"):
         return None, "HyperFluent GRUB theme not configured; skipped"
+    if has_animated_background():
+        still = animated_still()
+        if not still:
+            return False, "Animated preset still frame missing"
+        return install_image(still, "grub")
     return install_image(wallpaper_path, "grub")
 
 def sync_all(wallpaper_path=None):

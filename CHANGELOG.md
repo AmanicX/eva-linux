@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## v2.5 — Greeter presets and unified package launcher
+
+### Added
+- Preview and select all 16 SilentSDDM presets from `/greeter`. Non-animated
+  previews show the current desktop wallpaper without changing the login theme.
+- Offer an optional match to the closest installed Noctalia palette when
+  selecting eligible presets. Rei, Ken, and Silvia keep moving greeter
+  backgrounds while their still frames sync to desktop and GRUB.
+- Require explicit confirmation and a root-owned, fixed-preset helper to
+  apply a greeter theme.
+
+### Changed
+- Replace `/install` and `/remove` with `/packager`, with Install and Remove
+  options followed by the existing package categories.
+
+### Fixed
+- Include explicitly installed AUR/foreign packages without desktop entries
+  in Remove, while leaving automatically installed dependencies out.
+- Keep animated greeter backgrounds when the desktop wallpaper changes; sync
+  the matching still frame to GRUB instead.
+
 ## v2.4 — AUR helper compatibility
 
 ### Changed

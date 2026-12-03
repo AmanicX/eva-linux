@@ -24,22 +24,38 @@ local function setRows(text, rows)
   launcher.setResults(text, rows)
 end
 
-function M.query(mode, text)
+function M.query(text, legacyText)
   serial += 1
   local thisSerial = serial
   pending = {}
+  local legacy = legacyText ~= nil
+  local oldMode = text
+  if legacy then text = legacyText end
   local query = noctalia.string.trim(text)
-  local category, term = query:match("^(%S+)%s*(.*)$")
-  if not categories[mode] then return end
+  local mode, rest = query:match("^(%S+)%s*(.*)$")
+  if legacy then
+    mode = oldMode
+    rest = query
+  end
+  if not categories[mode] then
+    setRows(text, {
+      { id = "mode:install", title = "Install", subtitle = "Official, AUR, terminal, and web apps",
+        glyph = "package-import", query = "install " },
+      { id = "mode:remove", title = "Remove", subtitle = "Installed apps and AUR packages",
+        glyph = "package-export", query = "remove " },
+    })
+    return
+  end
+  local category, term = rest:match("^(%S+)%s*(.*)$")
   local found = false
   for _, item in ipairs(categories[mode]) do
     if item.id == category then found = true end
   end
   if not found then
     -- A bare name after the prefix searches the main package source directly.
-    if #query >= 2 then
+    if #rest >= 2 then
       category = mode == "install" and "repo" or "packages"
-      term = query
+      term = rest
       found = true
     end
   end
@@ -50,7 +66,7 @@ function M.query(mode, text)
         id = "category:" .. item.id, title = item.title,
         subtitle = item.subtitle, glyph = item.glyph,
         -- Launcher retains the active prefix when a result drills in.
-        query = item.id .. " ",
+        query = (legacy and "" or mode .. " ") .. item.id .. " ",
       })
     end
     setRows(text, rows)
@@ -103,9 +119,10 @@ function M.query(mode, text)
   end
 end
 
-function M.activate(mode, id)
+function M.activate(id, legacyId)
+  if legacyId then id = legacyId end
   local selected = pending[id]
-  if id == "create:web" and mode == "install" then
+  if id == "create:web" then
     selected = { mode = "install", category = "web", name = "", subtitle = "" }
   end
   if selected then

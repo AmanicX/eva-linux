@@ -62,17 +62,41 @@ class ShellConfigTests(unittest.TestCase):
             result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             config = tomllib.loads((Path(directory) / ".config/noctalia/config.toml").read_text())
-            self.assertEqual(config["plugins"]["enabled"], ["apex/package-manager"])
+            self.assertEqual(config["plugins"]["enabled"], ["apex/package-manager", "apex/greeter"])
             self.assertTrue(config["shell"]["polkit_agent"])
             self.assertEqual(config["shell"]["panel"]["transparency_mode"], "solid")
             self.assertTrue(config["plugin_settings"]["apex/package-manager"]["enable_changes"])
             plugin = Path(directory) / ".local/share/noctalia/plugins/apex/package-manager"
             self.assertTrue((plugin / "backend.py").is_file())
             self.assertTrue((plugin / "installer_window.py").is_file())
+            self.assertTrue((plugin / "packager.luau").is_file())
+            manifest = (plugin / "plugin.toml").read_text()
+            self.assertIn('prefix = "packager"', manifest)
+            self.assertNotIn('prefix = "install"', manifest)
+            self.assertNotIn('prefix = "remove"', manifest)
             self.assertFalse((plugin / "confirm.luau").exists())
+            self.assertTrue((plugin.parent / "greeter/greeter.luau").is_file())
             again = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(again.returncode, 0, again.stderr)
             self.assertIn("updated", again.stdout)
+
+    def test_existing_managed_registry_gains_greeter_without_losing_settings(self):
+        import tomllib
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"HOME": directory, "PATH": "/usr/bin:/bin"}
+            script = ROOT / "bin/eva-noctalia-package-manager-install"
+            path = Path(directory) / ".config/noctalia/config.toml"
+            self.assertEqual(subprocess.run(["bash", str(script)], env=env).returncode, 0)
+            original = path.read_text().replace(
+                'enabled = ["apex/package-manager", "apex/greeter"]',
+                'enabled = ["apex/package-manager"]',
+            )
+            path.write_text(original + '\n[extra]\ncustom = "preserved"\n')
+            result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config = tomllib.loads(path.read_text())
+            self.assertEqual(config["plugins"]["enabled"], ["apex/package-manager", "apex/greeter"])
+            self.assertEqual(config["extra"]["custom"], "preserved")
 
     def test_current_wallpaper_is_bundled(self):
         settings = (ROOT / "configs/noctalia/settings.toml").read_text()

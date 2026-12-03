@@ -1,6 +1,6 @@
 id = "apex/package-manager"
 name = "Package Manager"
-version = "0.2.0"
+version = "0.3.0"
 plugin_api = 42
 author = "apex"
 description = "Install and remove packages from Noctalia's launcher."
@@ -15,15 +15,8 @@ description_key = "settings.enable_changes.description"
 default = false
 
 [[launcher_provider]]
-id = "install"
-entry = "install.luau"
-prefix = "install"
-glyph = "package-import"
-debounce_ms = 250
-
-[[launcher_provider]]
-id = "remove"
-entry = "remove.luau"
-prefix = "remove"
-glyph = "package-export"
+id = "packager"
+entry = "packager.luau"
+prefix = "packager"
+glyph = "package"
 debounce_ms = 250

@@ -366,6 +366,14 @@ def installed_apps():
     return apps
 
 
+def installed_foreign_explicit():
+    """AUR/foreign packages installed explicitly, including CLI-only packages."""
+    result = command("pacman", "-Qqme")
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or "Could not list installed AUR packages")
+    return set(result.stdout.splitlines())
+
+
 def search(mode, category, term):
     query = term.casefold().strip()
     if category == "web":
@@ -387,11 +395,13 @@ def search(mode, category, term):
             if not query or query in (name + " " + description).casefold()
         ]
     if mode == "remove":
-        # Only offer installed desktop apps here, not libraries or dependencies.
-        # The separate TUI category handles terminal applications.
-        names = sorted(installed_apps() & current)
+        # Keep desktop apps, plus explicitly installed AUR/foreign packages
+        # (many AUR tools have no .desktop entry). Exclude auto dependencies.
+        foreign = installed_foreign_explicit() & current
+        names = sorted((installed_apps() & current) | foreign)
         return [
-            {"name": name, "subtitle": "Installed package"}
+            {"name": name, "subtitle": "Installed AUR/foreign package" if name in foreign
+             else "Installed package"}
             for name in names
             if query in name.casefold()
         ]

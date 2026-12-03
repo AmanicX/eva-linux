@@ -22,10 +22,9 @@
 
 **Eva Linux is NOT an ISO.** It is a modular, script-based desktop setup installer.
 
-**v2.4 supports both `paru` and `yay` for automatic AUR installs.** The v2.3
-Noctalia launcher package manager provides `/install` and `/remove`,
-web-app site icons and optional custom icons, and a movable confirmation window.
-Removal uses `pacman -Rns`. The v2.2 wallpaper, desktop theme, Zsh prompt, and
+**v2.5 adds `/greeter` preset previews and selection, and consolidates package
+management under `/packager`.** AUR installs support both `paru` and `yay`;
+removal uses `pacman -Rns`. The wallpaper, desktop theme, Zsh prompt, and
 Luciole additions remain included. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 > **Existing v2.0 installations:** Updating Git alone does not replace installed
@@ -50,11 +49,29 @@ Luciole additions remain included. See [CHANGELOG.md](CHANGELOG.md) for details.
     wallpaper picker, and the installer verification summary. On a fresh Arch
     install, test boot and login before relying on the machine.
 
-If you only want the launcher feature on an existing Eva desktop, run
+If you only want the launcher features on an existing Eva desktop, run
 `./bin/eva-noctalia-package-manager-install` and restart Noctalia. The script
 preserves an unrelated existing Noctalia plugin registry and asks you to merge
 it manually. Web apps require `helium-browser`; official operations use the
 Noctalia polkit agent, while AUR installation requires `paru` or `yay`.
+
+`/greeter view` previews all 16 SilentSDDM presets without changing the login
+screen; non-animated previews use your current Noctalia wallpaper.
+`/greeter select` opens a separate confirmation window. Default layouts
+and color presets sync your desktop wallpaper to SDDM and GRUB. Rei, Ken, and
+Silvia retain their greeter videos while their still frames go to desktop and
+GRUB. Eligible color presets offer an *optional* match to the closest installed
+Noctalia community palette. On existing installations, install the root-owned
+selector and updated wallpaper watcher before using **Apply**:
+
+```bash
+sudo install -o root -g root -m 755 bin/eva-greeter-select /usr/local/libexec/eva-greeter-select
+sudo install -m 755 bin/eva-wallpaper-sync /usr/local/bin/eva-wallpaper-sync
+systemctl --user restart eva-wallpaper-sync.service
+```
+
+These commands install code only; they do not select a preset. New full Eva
+installations include the selector via the wallpaper module.
 
 Luciole currently comes from the `luciole-git` AUR package when no official
 `luciole` package exists. It is a developing upstream project; review the AUR
@@ -85,7 +102,7 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 - **Capsule Top Bar:** Clean top bar displaying launcher, wallpaper selector, active window title, clock, media widgets, and hardware stats.
 - **Control Center:** Unified panel for Wi-Fi, Bluetooth, Audio sinks, Night Light, Caffeine, and power modes.
 - **Material You / Community Themes:** Oasis Abyss is the default community palette; wallpaper-derived colors remain available in Noctalia Settings.
-- **Launcher package manager:** `/install` searches official, AUR, terminal, and web apps; `/remove` lists installed apps. A movable, solid confirmation window uses Noctalia's accent and authentication. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps fetch site favicons or accept a custom icon (requires `helium-browser`). Reinstall the plugin with `bin/eva-noctalia-package-manager-install`.
+- **Launcher package manager:** `/packager` offers Install (official, AUR, terminal, and web apps) and Remove (desktop apps, explicitly installed AUR packages, terminal apps, and managed web apps). A movable, solid confirmation window uses Noctalia's accent and authentication. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps fetch site favicons or accept a custom icon (requires `helium-browser`). Reinstall the plugin with `bin/eva-noctalia-package-manager-install`.
 
 ### 3. Native Keybind Cheatsheet & Live Editor
 <p align="center">

@@ -61,11 +61,29 @@ class SearchTests(unittest.TestCase):
 
     @patch.object(backend, "installed", return_value={"vlc", "paru-bin", "gimp"})
     @patch.object(backend, "installed_apps", return_value={"vlc", "paru-bin"})
-    def test_remove_lists_only_desktop_apps_including_foreign(self, _apps, _installed):
+    @patch.object(backend, "installed_foreign_explicit", return_value={"paru-bin"})
+    def test_remove_lists_only_desktop_apps_including_foreign(self, _foreign, _apps, _installed):
         self.assertEqual(
             [row["name"] for row in backend.search("remove", "packages", "")],
             ["paru-bin", "vlc"],
         )
+
+    @patch.object(backend, "installed", return_value={"vlc", "oh-my-posh-bin", "build-dependency"})
+    @patch.object(backend, "installed_apps", return_value={"vlc"})
+    @patch.object(backend, "installed_foreign_explicit", return_value={"oh-my-posh-bin"})
+    def test_remove_includes_explicit_aur_without_desktop_file(self, _foreign, _apps, _installed):
+        rows = backend.search("remove", "packages", "")
+        self.assertEqual([row["name"] for row in rows], ["oh-my-posh-bin", "vlc"])
+        self.assertEqual(rows[0]["subtitle"], "Installed AUR/foreign package")
+        self.assertEqual([row["name"] for row in backend.search("remove", "packages", "posh")],
+                         ["oh-my-posh-bin"])
+
+    @patch.object(backend, "command")
+    def test_foreign_explicit_uses_pacman_database(self, command):
+        command.return_value.returncode = 0
+        command.return_value.stdout = "oh-my-posh-bin\nparu-bin\n"
+        self.assertEqual(backend.installed_foreign_explicit(), {"oh-my-posh-bin", "paru-bin"})
+        command.assert_called_once_with("pacman", "-Qqme")
 
     @patch.object(backend, "command")
     def test_desktop_app_detection_excludes_libraries(self, command):

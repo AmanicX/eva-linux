@@ -50,6 +50,7 @@ run_wallpaper() {
     sudo install -m 755 "${script_root}/bin/eva-wallpaper-sync" "/usr/local/bin/eva-wallpaper-sync"
     sudo install -d -m 755 /usr/local/libexec
     sudo install -o root -g root -m 755 "${script_root}/bin/eva-wallpaper-install" /usr/local/libexec/eva-wallpaper-install
+    sudo install -o root -g root -m 755 "${script_root}/bin/eva-greeter-select" /usr/local/libexec/eva-greeter-select
 
     # Replace the legacy broad cp grant, including on upgrades.
     sudo rm -f -- /etc/sudoers.d/eva-wallpaper-sync

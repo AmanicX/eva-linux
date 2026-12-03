@@ -86,6 +86,26 @@ class WallpaperTests(unittest.TestCase):
                 self.assertIsInstance(kwargs["input"], bytes)
                 self.assertNotIn(str(image), args[0])
 
+    def test_animated_greeter_retains_video_and_grub_uses_still(self):
+        with tempfile.TemporaryDirectory() as directory:
+            theme = Path(directory)
+            (theme / "configs").mkdir()
+            (theme / "backgrounds").mkdir()
+            (theme / "configs/eva.conf").write_text(
+                '[LockScreen]\nbackground = "rei.mp4"\n'
+                '[LoginScreen]\nbackground = "rei.mp4"\n'
+            )
+            (theme / "backgrounds/rei.png").write_bytes(b"still")
+            grub = theme / "grub"
+            grub.mkdir()
+            (grub / "theme.txt").touch()
+            self.globals.update(SDDM_THEME_DIR=str(theme), GRUB_THEME_DIR=str(grub))
+            with patch.dict(self.globals, {"install_image": lambda path, target: (True, path)}):
+                self.assertEqual(self.api["sync_sddm"]("desktop"), (None, "Animated greeter background retained"))
+                self.assertEqual(self.api["sync_grub"]("desktop"), (True, str(theme / "backgrounds/rei.png")))
+                (theme / "backgrounds/rei.png").unlink()
+                self.assertEqual(self.api["sync_grub"]("desktop")[0], False)
+
     def test_rule_does_not_grant_cp_or_all_users(self):
         source = (ROOT / "modules/11-wallpaper.sh").read_text()
         self.assertNotIn("NOPASSWD: /usr/bin/cp", source)
