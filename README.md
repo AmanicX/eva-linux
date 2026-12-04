@@ -1,4 +1,4 @@
-<h1 align="center">✦ Eva Linux v2.5</h1>
+<h1 align="center">✦ Eva Linux v2.6</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,13 @@
 ## ✦ Overview
 
 **Eva Linux is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v2.6 adds `/winexe` to test a Windows executable under Wine before creating
+a persistent launcher.** It detects system Wine and compatible user-local Wine
+setups, and requests approval before installing Wine on Arch. It proposes a
+name and extracts an icon when `wrestool` is available; you must confirm the
+test worked before saving the shortcut. The `.exe` and adjacent files must stay
+at their original location. See [the v2.6 flow](docs/winexe-v2.6.md).
 
 **v2.5 adds `/greeter` preset previews and selection, and consolidates package
 management under `/packager`.** AUR installs support both `paru` and `yay`;
@@ -102,7 +109,7 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 - **Capsule Top Bar:** Clean top bar displaying launcher, wallpaper selector, active window title, clock, media widgets, and hardware stats.
 - **Control Center:** Unified panel for Wi-Fi, Bluetooth, Audio sinks, Night Light, Caffeine, and power modes.
 - **Material You / Community Themes:** Oasis Abyss is the default community palette; wallpaper-derived colors remain available in Noctalia Settings.
-- **Launcher package manager:** `/packager` offers Install (official, AUR, terminal, and web apps) and Remove (desktop apps, explicitly installed AUR packages, terminal apps, and managed web apps). A movable, solid confirmation window uses Noctalia's accent and authentication. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps fetch site favicons or accept a custom icon (requires `helium-browser`). Reinstall the plugin with `bin/eva-noctalia-package-manager-install`.
+- **Launcher package manager:** `/packager` offers Install (official, AUR, terminal, and web apps) and Remove (desktop apps, explicitly installed AUR packages, terminal apps, and managed web apps). A movable, solid confirmation window uses Noctalia's accent and authentication. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps fetch site favicons or accept a custom icon (requires `helium-browser`). `/winexe` tests a selected `.exe` in its own Wine prefix and requires user confirmation before creating an app-launcher shortcut. Reinstall the plugins with `bin/eva-noctalia-package-manager-install`.
 
 ### 3. Native Keybind Cheatsheet & Live Editor
 <p align="center">

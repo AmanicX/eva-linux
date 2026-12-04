@@ -5,6 +5,7 @@ set -Eeuo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source_dir="${root}/configs/noctalia/plugins/apex/package-manager"
 greeter_dir="${root}/configs/noctalia/plugins/apex/greeter"
+winexe_dir="${root}/configs/noctalia/plugins/apex/winexe"
 config_home="${NOCTALIA_CONFIG_HOME:-${XDG_CONFIG_HOME:-${HOME}/.config}}"
 data_home="${NOCTALIA_DATA_HOME:-${XDG_DATA_HOME:-${HOME}/.local/share}}"
 config="${config_home}/noctalia/config.toml"
@@ -38,6 +39,7 @@ PY
 mkdir -p -- "${plugins}" "$(dirname -- "${config}")"
 cp -R -- "${source_dir}" "${plugins}/"
 cp -R -- "${greeter_dir}" "${plugins}/"
+cp -R -- "${winexe_dir}" "${plugins}/"
 if [[ "${existing}" == managed ]]; then
     python3 - "${config}" <<'PY'
 from pathlib import Path
@@ -49,11 +51,12 @@ path = Path(sys.argv[1])
 original = path.read_text(encoding="utf-8")
 config = tomllib.loads(original)
 enabled = config["plugins"]["enabled"]
-if "apex/greeter" not in enabled:
+missing = [name for name in ("apex/greeter", "apex/winexe") if name not in enabled]
+if missing:
     match = re.search(r'(?m)^\[plugins\]\n(?:[^\[]*?\n)*?enabled = (\[[^\n]*\])$', original)
     if not match or "apex/package-manager" not in enabled:
-        raise SystemExit("Cannot safely add the greeter plugin to the existing registry")
-    replacement = match[1][:-1] + ', "apex/greeter"]'
+        raise SystemExit("Cannot safely add the Eva plugins to the existing registry")
+    replacement = match[1][:-1] + "".join(', "' + name + '"' for name in missing) + "]"
     updated = original[:match.start(1)] + replacement + original[match.end(1):]
     tomllib.loads(updated)
     path.write_text(updated, encoding="utf-8")
@@ -87,7 +90,7 @@ if "panel" not in config.get("shell", {}):
         'borders = true\nborder_color = "primary"\nborder_width = 2.0'
     )
 sections.append(
-    '[plugins]\nenabled = ["apex/package-manager", "apex/greeter"]\nauto_update = "none"\n\n'
+    '[plugins]\nenabled = ["apex/package-manager", "apex/greeter", "apex/winexe"]\nauto_update = "none"\n\n'
     '[[plugins.source]]\nname = "eva-local"\nkind = "path"\n'
     f"location = {json.dumps(str(source))}\nenabled = true\n\n"
     '[plugin_settings."apex/package-manager"]\nenable_changes = true'

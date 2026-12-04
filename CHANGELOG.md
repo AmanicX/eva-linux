@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v2.6
+
+- Add `/winexe` to select and test-run a Windows `.exe` with detected system or user-local Wine. A separate prefix is prepared per app; only the user's explicit success confirmation unlocks name/icon editing and launcher creation.
+- Generate persistent XDG desktop entries with the tested Wine executable and prefix. Suggest a name from the file and extract a PNG icon from embedded resources when `wrestool` is available; support a custom PNG or generic fallback.
+- Offer Arch Wine installation only after explicit approval; keep `.exe` files at their original paths and never silently install application-specific dependencies.
+
 ## v2.5 — Greeter presets and unified package launcher
 
 ### Added
