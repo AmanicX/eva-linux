@@ -1,4 +1,4 @@
-<h1 align="center">✦ Eva Linux v2.6</h1>
+<h1 align="center">✦ Eva Linux v2.6.1</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -27,7 +27,7 @@ creating an app-launcher shortcut. It detects system and user-local Wine, asks
 before installing Wine on Arch, and requires you to confirm that the test
 worked. The `.exe` and its adjacent files must remain in their original place.
 
-**Unreleased improvements (not in the published v2.6 tag):** `/winexe add` and
+**v2.6.1 fixes:** `/winexe add` and
 `/winexe remove` now add and remove managed shortcuts; removal keeps the
 original `.exe` and Wine saves. The dialogs float and close on success, and
 the executable/icon pickers use Luciole's file-chooser portal on Niri.

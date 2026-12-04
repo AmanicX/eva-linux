@@ -1,4 +1,4 @@
-# `/winexe` (v2.6 and unreleased improvements)
+# `/winexe` (v2.6.1)
 
 `/winexe` offers Add and Remove. `/winexe add` opens a GTK window to select an existing Windows `.exe`.
 Executable and custom icon browsing use Luciole's FileChooser portal on Eva's

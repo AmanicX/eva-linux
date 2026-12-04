@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v2.6.1 — Windows launcher fixes
+
 - Fix live `/winexe` registration: enabling the plugin in `config.toml` alone did not enable it in Noctalia's separate runtime plugin state.
 - Split the provider into `/winexe add` and `/winexe remove`. Removal lists only managed shortcuts and leaves the original executable and Wine prefix (including saves) untouched.
 - Close the add/remove confirmation popup after a successful operation, while keeping failed operations open for correction. Float the dialog under Niri rather than tiling it across the screen.
