@@ -22,6 +22,45 @@ def app_home():
     return data_home() / "eva-winexe"
 
 
+def managed_entries(query=""):
+    """Only list registrations made by this provider, never arbitrary shortcuts."""
+    rows = []
+    for config in app_home().glob("*.json"):
+        identifier = config.stem
+        if not re.fullmatch(r"[a-f0-9]{32}", identifier) or config.is_symlink():
+            continue
+        entry = data_home() / "applications" / f"eva-winexe-{identifier}.desktop"
+        if not entry.is_file() or entry.is_symlink():
+            continue
+        try:
+            content = entry.read_text(encoding="utf-8")
+            if "X-Eva-Winexe=true" not in content.splitlines():
+                continue
+            name = next((line[5:] for line in content.splitlines() if line.startswith("Name=")), "")
+            if name and query.casefold() in name.casefold():
+                rows.append({"id": identifier, "name": name})
+        except OSError:
+            continue
+    return sorted(rows, key=lambda row: row["name"].casefold())
+
+
+def remove(identifier):
+    """Remove only our launcher and metadata; retain the EXE and Wine saves."""
+    if not re.fullmatch(r"[a-f0-9]{32}", identifier):
+        raise ValueError("Invalid app ID")
+    config = app_home() / f"{identifier}.json"
+    entry = data_home() / "applications" / f"eva-winexe-{identifier}.desktop"
+    if config.is_symlink() or not config.is_file() or entry.is_symlink() or not entry.is_file():
+        raise ValueError("Managed app is missing")
+    if "X-Eva-Winexe=true" not in entry.read_text(encoding="utf-8").splitlines():
+        raise ValueError("Refusing to remove an unmanaged launcher")
+    entry.unlink()
+    config.unlink()
+    icon = app_home() / f"{identifier}.png"
+    if icon.is_file() and not icon.is_symlink():
+        icon.unlink()
+
+
 def check_exe(path):
     file = Path(path).expanduser().resolve(strict=True)
     if not file.is_file() or file.suffix.lower() != ".exe":
@@ -210,7 +249,9 @@ def launch(identifier):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--launch":
+    if len(sys.argv) == 3 and sys.argv[1] == "--list":
+        print(json.dumps(managed_entries(sys.argv[2])))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--launch":
         try:
             launch(sys.argv[2])
         except (OSError, ValueError, RuntimeError) as error:

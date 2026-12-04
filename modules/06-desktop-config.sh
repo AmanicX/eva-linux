@@ -75,6 +75,14 @@ PY
     "${script_root}/bin/eva-noctalia-package-manager-install"
     step_success "Noctalia launcher package manager installed"
 
+    # Luciole implements the FileChooser portal. Leave GNOME/GTK as fallbacks
+    # for other portal interfaces, and preserve any existing user override.
+    mkdir -p "${HOME}/.config/xdg-desktop-portal"
+    if [[ ! -e "${HOME}/.config/xdg-desktop-portal/niri-portals.conf" ]]; then
+        cp -- "${cfg_src}/xdg-desktop-portal/niri-portals.conf" \
+            "${HOME}/.config/xdg-desktop-portal/niri-portals.conf"
+    fi
+
     # 3. Kitty Terminal Configuration
     step_info "Deploying Kitty terminal configuration..."
     mkdir -p "${HOME}/.config/kitty/themes"

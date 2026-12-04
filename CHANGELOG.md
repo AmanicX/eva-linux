@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix live `/winexe` registration: enabling the plugin in `config.toml` alone did not enable it in Noctalia's separate runtime plugin state.
+- Split the provider into `/winexe add` and `/winexe remove`. Removal lists only managed shortcuts and leaves the original executable and Wine prefix (including saves) untouched.
+- Close the add/remove confirmation popup after a successful operation, while keeping failed operations open for correction. Float the dialog under Niri rather than tiling it across the screen.
+- Route `/winexe` executable and icon selection through Luciole's FileChooser portal on Niri. Keep Nautilus installed as a transitive dependency of the GNOME portal rather than breaking Niri's portal stack.
+
 ## v2.6
 
 - Add `/winexe` to select and test-run a Windows `.exe` with detected system or user-local Wine. A separate prefix is prepared per app; only the user's explicit success confirmation unlocks name/icon editing and launcher creation.

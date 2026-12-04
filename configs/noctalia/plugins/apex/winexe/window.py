@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """Explicit test-and-confirm workflow for Windows app launcher creation."""
 
-import os
-from pathlib import Path
-import subprocess
 import sys
 import threading
 import uuid
@@ -14,10 +11,11 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk
 
 import backend
+import portal_chooser
 
 
 class Window:
-    def __init__(self, app, accent):
+    def __init__(self, app, accent, removal=None):
         self.app = app
         self.exe = None
         self.wine = backend.detect_wine()
@@ -29,6 +27,7 @@ class Window:
         app.hold()
         self.window.connect("destroy", lambda *_: app.release())
         self.window.set_default_size(520, 330)
+        self.window.set_resizable(False)
         self.window.add_css_class("eva-winexe")
         css = Gtk.CssProvider()
         if len(accent) == 7 and accent.startswith("#"):
@@ -51,6 +50,21 @@ class Window:
         for edge in ("top", "bottom", "start", "end"):
             getattr(box, f"set_margin_{edge}")(20)
         self.window.set_child(box)
+
+        if removal:
+            identifier, name = removal
+            self.status = Gtk.Label(
+                label=f"Remove the launcher for {name}?\n"
+                      "The original .exe and Wine prefix (including saved data) will be kept.",
+                xalign=0, wrap=True,
+            )
+            box.append(self.status)
+            self.remove_button = Gtk.Button(label="Remove launcher")
+            self.remove_button.add_css_class("destructive-action")
+            self.remove_button.connect("clicked", self.remove_launcher, identifier)
+            box.append(self.remove_button)
+            self.window.present()
+            return
 
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.path_label = Gtk.Label(label="No executable selected", xalign=0, ellipsize=3)
@@ -124,22 +138,13 @@ class Window:
         threading.Thread(target=run, daemon=True).start()
 
     def choose_file(self, *_):
-        chooser = Gtk.FileChooserNative.new(
-            "Choose Windows executable", self.window, Gtk.FileChooserAction.OPEN,
-            "Choose", "Cancel",
-        )
-        filter_exe = Gtk.FileFilter()
-        filter_exe.set_name("Windows executables (*.exe)")
-        filter_exe.add_pattern("*.exe")
-        filter_exe.add_pattern("*.EXE")
-        chooser.add_filter(filter_exe)
-
-        def selected(dialog, response):
-            if response != Gtk.ResponseType.ACCEPT:
+        def selected(path, error):
+            if error:
+                self.status.set_label(error)
+            if not path:
                 return
-            file = dialog.get_file()
             try:
-                exe = backend.check_exe(file.get_path())
+                exe = backend.check_exe(path)
             except (OSError, ValueError, TypeError) as exc:
                 self.status.set_label(str(exc))
                 return
@@ -152,27 +157,16 @@ class Window:
             self.path_label.set_label(str(exe))
             self.update()
 
-        chooser.connect("response", selected)
-        chooser.show()
+        portal_chooser.choose_file("Choose Windows executable", ["*.exe", "*.EXE"], selected)
 
     def choose_icon(self, *_):
-        chooser = Gtk.FileChooserNative.new(
-            "Choose PNG icon", self.window, Gtk.FileChooserAction.OPEN,
-            "Choose", "Cancel",
-        )
-        png = Gtk.FileFilter()
-        png.set_name("PNG images")
-        png.add_mime_type("image/png")
-        chooser.add_filter(png)
+        def selected(path, error):
+            if error:
+                self.status.set_label(error)
+            elif path:
+                self.icon.set_text(path)
 
-        def selected(dialog, response):
-            if response == Gtk.ResponseType.ACCEPT:
-                file = dialog.get_file()
-                if file and file.get_path():
-                    self.icon.set_text(file.get_path())
-
-        chooser.connect("response", selected)
-        chooser.show()
+        portal_chooser.choose_file("Choose PNG icon", ["*.png", "*.PNG"], selected)
 
     def install(self, *_):
         dialog = Gtk.AlertDialog(
@@ -255,18 +249,42 @@ class Window:
             if error:
                 self.status.set_label(f"Could not create launcher: {error}")
             else:
-                self.status.set_label(f"Added to your app launcher: {name}")
-                self.save.set_sensitive(False)
-                self.confirmed = False
+                self.window.close()
 
         self.work(lambda: backend.save(exe, wine, prefix, name, icon), done)
 
+    def remove_launcher(self, _button, identifier):
+        self.remove_button.set_sensitive(False)
+        self.status.set_label("Removing launcher…")
+
+        def work():
+            try:
+                backend.remove(identifier)
+                error = None
+            except (OSError, ValueError) as exc:
+                error = str(exc)
+            GLib.idle_add(done, error)
+
+        def done(error):
+            if error:
+                self.status.set_label(f"Could not remove launcher: {error}")
+                self.remove_button.set_sensitive(True)
+            else:
+                self.window.close()
+
+        threading.Thread(target=work, daemon=True).start()
+
 
 def main():
+    removal = None
+    if len(sys.argv) == 5 and sys.argv[2] == "remove":
+        removal = (sys.argv[3], sys.argv[4])
+    elif len(sys.argv) != 2:
+        raise SystemExit("Usage: window.py accent [remove id name]")
     app = Gtk.Application(application_id="dev.apex.NoctaliaWinexe", flags=Gio.ApplicationFlags.NON_UNIQUE)
     windows = []
     app.connect("activate", lambda instance: windows.append(
-        Window(instance, sys.argv[1] if len(sys.argv) > 1 else "#D95757")
+        Window(instance, sys.argv[1], removal)
     ))
     app.run([])
 

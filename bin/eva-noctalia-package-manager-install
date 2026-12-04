@@ -6,10 +6,22 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source_dir="${root}/configs/noctalia/plugins/apex/package-manager"
 greeter_dir="${root}/configs/noctalia/plugins/apex/greeter"
 winexe_dir="${root}/configs/noctalia/plugins/apex/winexe"
+portal_config="${root}/configs/xdg-desktop-portal/niri-portals.conf"
 config_home="${NOCTALIA_CONFIG_HOME:-${XDG_CONFIG_HOME:-${HOME}/.config}}"
 data_home="${NOCTALIA_DATA_HOME:-${XDG_DATA_HOME:-${HOME}/.local/share}}"
 config="${config_home}/noctalia/config.toml"
 plugins="${data_home}/noctalia/plugins/apex"
+
+enable_running_winexe() {
+    # Noctalia keeps a separate live plugin list in state/settings.toml.
+    # Editing config.toml alone does not add a provider to the running shell.
+    if [[ -z "${NOCTALIA_CONFIG_HOME:-}" && -z "${NOCTALIA_DATA_HOME:-}" &&
+          -z "${XDG_CONFIG_HOME:-}" && -z "${XDG_DATA_HOME:-}" &&
+          "${HOME}" == "$(getent passwd "$(id -u)" | cut -d: -f6)" ]] &&
+          command -v noctalia >/dev/null 2>&1; then
+        noctalia msg plugins enable apex/winexe || printf 'Enable apex/winexe in Noctalia after restarting.\n' >&2
+    fi
+}
 
 # Never replace a user's plugin registry; an existing registry needs a manual merge.
 existing="$(python3 - "${config}" "${plugins}" <<'PY'
@@ -40,6 +52,12 @@ mkdir -p -- "${plugins}" "$(dirname -- "${config}")"
 cp -R -- "${source_dir}" "${plugins}/"
 cp -R -- "${greeter_dir}" "${plugins}/"
 cp -R -- "${winexe_dir}" "${plugins}/"
+# Do not overwrite a custom portal preference: the user may have another
+# picker configured. New Eva profiles use Luciole's FileChooser portal.
+if [[ ! -e "${config_home}/xdg-desktop-portal/niri-portals.conf" ]]; then
+    mkdir -p -- "${config_home}/xdg-desktop-portal"
+    cp -- "${portal_config}" "${config_home}/xdg-desktop-portal/niri-portals.conf"
+fi
 if [[ "${existing}" == managed ]]; then
     python3 - "${config}" <<'PY'
 from pathlib import Path
@@ -62,6 +80,7 @@ if missing:
     path.write_text(updated, encoding="utf-8")
 PY
     printf 'Eva Noctalia package manager updated in %s\n' "${config}"
+    enable_running_winexe
     exit 0
 fi
 python3 - "${config}" "${plugins}" <<'PY'
@@ -99,3 +118,4 @@ path.write_text(original.rstrip() + "\n\n" + "\n\n".join(sections) + "\n", encod
 tomllib.loads(path.read_text(encoding="utf-8"))
 PY
 printf 'Eva Noctalia package manager installed in %s\n' "${config}"
+enable_running_winexe

@@ -148,6 +148,12 @@ window-rule {
     open-floating true
 }
 
+// Keep the /winexe add/remove confirmation dialog compact and floating.
+window-rule {
+    match app-id="^dev[.]apex[.]NoctaliaWinexe$"
+    open-floating true
+}
+
 debug {
     honor-xdg-activation-with-invalid-serial
 }

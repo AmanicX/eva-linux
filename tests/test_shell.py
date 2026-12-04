@@ -62,7 +62,9 @@ class ShellConfigTests(unittest.TestCase):
             result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             config = tomllib.loads((Path(directory) / ".config/noctalia/config.toml").read_text())
-            self.assertEqual(config["plugins"]["enabled"], ["apex/package-manager", "apex/greeter"])
+            self.assertEqual(config["plugins"]["enabled"], [
+                "apex/package-manager", "apex/greeter", "apex/winexe"
+            ])
             self.assertTrue(config["shell"]["polkit_agent"])
             self.assertEqual(config["shell"]["panel"]["transparency_mode"], "solid")
             self.assertTrue(config["plugin_settings"]["apex/package-manager"]["enable_changes"])
@@ -76,11 +78,14 @@ class ShellConfigTests(unittest.TestCase):
             self.assertNotIn('prefix = "remove"', manifest)
             self.assertFalse((plugin / "confirm.luau").exists())
             self.assertTrue((plugin.parent / "greeter/greeter.luau").is_file())
+            self.assertTrue((plugin.parent / "winexe/portal_chooser.py").is_file())
+            portal = Path(directory) / ".config/xdg-desktop-portal/niri-portals.conf"
+            self.assertIn("FileChooser=luciole;gtk;", portal.read_text())
             again = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(again.returncode, 0, again.stderr)
             self.assertIn("updated", again.stdout)
 
-    def test_existing_managed_registry_gains_greeter_without_losing_settings(self):
+    def test_existing_managed_registry_gains_plugins_without_losing_settings(self):
         import tomllib
         with tempfile.TemporaryDirectory() as directory:
             env = {"HOME": directory, "PATH": "/usr/bin:/bin"}
@@ -88,14 +93,16 @@ class ShellConfigTests(unittest.TestCase):
             path = Path(directory) / ".config/noctalia/config.toml"
             self.assertEqual(subprocess.run(["bash", str(script)], env=env).returncode, 0)
             original = path.read_text().replace(
-                'enabled = ["apex/package-manager", "apex/greeter"]',
+                'enabled = ["apex/package-manager", "apex/greeter", "apex/winexe"]',
                 'enabled = ["apex/package-manager"]',
             )
             path.write_text(original + '\n[extra]\ncustom = "preserved"\n')
             result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             config = tomllib.loads(path.read_text())
-            self.assertEqual(config["plugins"]["enabled"], ["apex/package-manager", "apex/greeter"])
+            self.assertEqual(config["plugins"]["enabled"], [
+                "apex/package-manager", "apex/greeter", "apex/winexe"
+            ])
             self.assertEqual(config["extra"]["custom"], "preserved")
 
     def test_current_wallpaper_is_bundled(self):
