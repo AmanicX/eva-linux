@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.6.3 — Greeter avatar synchronization
+
+- Sync the Noctalia shell profile picture to the matching SilentSDDM user avatar whenever it changes. Upgrade the wallpaper helper, user service and restricted sudoers rule to enable automatic updates.
+
 ## v2.6.2 — Launcher and customization providers
 
 - Group Windows app creation/removal under `/packager install winexe` and `/packager remove winexe`; replace the standalone `/greeter` and `/winexe` launcher prefixes with `/customization greeter` and `/customization terminal`. Browse, preview, and explicitly choose packaged Oh My Posh themes for new Zsh sessions.

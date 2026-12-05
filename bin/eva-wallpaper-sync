@@ -15,6 +15,7 @@ NOCTALIA_SETTINGS = os.path.expanduser("~/.local/state/noctalia/settings.toml")
 SDDM_THEME_DIR = "/usr/share/sddm/themes/silent"
 GRUB_THEME_DIR = "/boot/grub/themes/hyperfluent"
 INSTALL_HELPER = "/usr/local/libexec/eva-wallpaper-install"
+FACES_DIR = "/usr/share/sddm/faces"
 ANIMATED = frozenset({"ken", "rei", "silvia"})
 
 
@@ -76,6 +77,57 @@ def get_noctalia_wallpaper():
 
     return DEFAULT_WALLPAPER if os.path.isfile(DEFAULT_WALLPAPER) else None
 
+
+def get_noctalia_avatar():
+    """Only the user's chosen Noctalia shell avatar, never a bundled default."""
+    try:
+        with open(NOCTALIA_SETTINGS, "rb") as file:
+            shell = tomllib.load(file).get("shell", {})
+        raw = shell.get("avatar_path") if isinstance(shell, dict) else None
+        return os.path.expanduser(raw) if isinstance(raw, str) and raw.strip() else None
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+
+
+def avatar_signature():
+    path = get_noctalia_avatar()
+    if not path:
+        return None
+    try:
+        info = os.stat(path)
+        return (path, info.st_mtime_ns, info.st_size)
+    except OSError:
+        # A newly selected image may not exist yet; retry on the next poll.
+        return None
+
+
+def sync_avatar(path=None):
+    path = path or get_noctalia_avatar()
+    if not path:
+        return None, "No Noctalia avatar selected"
+    if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/eva.conf"):
+        return None, "Eva SilentSDDM preset not configured; skipped"
+    try:
+        from PIL import Image, ImageOps
+
+        if os.stat(path).st_size > 32 * 1024 * 1024:
+            raise ValueError("Avatar image exceeds the 32 MiB input limit")
+        with Image.open(path) as image:
+            if image.width * image.height > 36_000_000:
+                raise ValueError("Avatar exceeds the 36 megapixel input limit")
+            image = ImageOps.fit(ImageOps.exif_transpose(image).convert("RGBA"), (256, 256))
+            encoded = io.BytesIO()
+            image.save(encoded, "PNG")
+        result = subprocess.run(
+            ["sudo", "-n", INSTALL_HELPER, "avatar"],
+            input=encoded.getvalue(), capture_output=True, timeout=30,
+        )
+        if result.returncode:
+            return False, result.stderr.decode(errors="replace").strip() or "Avatar installation refused"
+        return True, "Noctalia avatar synchronized to SDDM"
+    except (ImportError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+        return False, str(error)
+
 def install_image(wallpaper_path, target):
     """Decode as the user; send only encoded bytes to the fixed-target helper."""
     try:
@@ -117,8 +169,8 @@ def sync_grub(wallpaper_path):
         return install_image(still, "grub")
     return install_image(wallpaper_path, "grub")
 
-def sync_all(wallpaper_path=None):
-    """Run full synchronization."""
+def sync_wallpapers(wallpaper_path=None):
+    """Synchronize wallpaper independently of avatar selection."""
     wp = wallpaper_path or get_noctalia_wallpaper()
     if not wp or not os.path.isfile(wp):
         print("Error: Could not locate a valid wallpaper to synchronize.", file=sys.stderr)
@@ -133,23 +185,41 @@ def sync_all(wallpaper_path=None):
 
     return 1 if sddm_ok is False or grub_ok is False else 0
 
+
+def sync_all(wallpaper_path=None):
+    wallpaper_result = sync_wallpapers(wallpaper_path)
+    avatar_ok, avatar_msg = sync_avatar()
+    print(f"  [Avatar] {'skip' if avatar_ok is None else '✓' if avatar_ok else '✗'} {avatar_msg}")
+    return 1 if wallpaper_result or avatar_ok is False else 0
+
 def watch_mode():
     """Watch Noctalia settings file for wallpaper changes and sync automatically."""
     print("✦ Eva Linux Wallpaper Watcher active. Monitoring Noctalia settings...")
     last_signature = None
+    last_avatar = None
     retry_after = 0
+    avatar_retry_after = 0
 
     while True:
         try:
+            now = time.monotonic()
             current_wp = get_noctalia_wallpaper()
-            if current_wp and time.monotonic() >= retry_after:
-                settings_mtime = os.path.getmtime(NOCTALIA_SETTINGS) if os.path.isfile(NOCTALIA_SETTINGS) else 0
-                signature = (current_wp, os.path.getmtime(current_wp), settings_mtime)
+            if current_wp and now >= retry_after:
+                signature = (current_wp, os.stat(current_wp).st_mtime_ns)
                 if signature != last_signature:
-                    if sync_all(current_wp) == 0:
+                    # Wallpaper and avatar have independent retry/signature state.
+                    if sync_wallpapers(current_wp) == 0:
                         last_signature = signature
                     else:
                         retry_after = time.monotonic() + 30
+            avatar = avatar_signature()
+            if avatar and avatar != last_avatar and now >= avatar_retry_after:
+                ok, message = sync_avatar(avatar[0])
+                print(f"  [Avatar] {'skip' if ok is None else '✓' if ok else '✗'} {message}", flush=True)
+                if ok is True:
+                    last_avatar = avatar
+                else:
+                    avatar_retry_after = time.monotonic() + 30
         except Exception as e:
             print(f"Watcher error: {e}", file=sys.stderr)
         time.sleep(3)

@@ -1,4 +1,4 @@
-<h1 align="center">✦ Eva Linux v2.6.2</h1>
+<h1 align="center">✦ Eva Linux v2.6.3</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,10 @@
 ## ✦ Overview
 
 **Eva Linux is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v2.6.3:** Your Noctalia profile picture now syncs to the SilentSDDM
+greeter automatically. Existing installs need the restricted helper upgrade
+described under [Greeter profile picture](#2-noctalia-5-desktop-shell).
 
 **v2.6.2:** Windows apps now live under `/packager install winexe` and
 `/packager remove winexe`. Greeter presets moved to `/customization greeter`;
@@ -105,6 +109,20 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 - **Wallpapers & Theme:** Selects the Oasis Abyss community palette and current wallpaper by default. The one-command bootstrap fetches only that wallpaper; optionally fetch and install all 374 bundled wallpapers (roughly 827 MB). A standard full Git clone downloads all wallpapers regardless of installer choice.
 - **Greeter Presets:** Preview or select any of 16 [SilentSDDM](https://github.com/uiriansan/SilentSDDM) presets; [HyperFluent](https://github.com/Coopydood/HyperFluent-GRUB-Theme) GRUB and the desktop follow the selected preset's wallpaper rules.
 - **Automated Wallpaper Synchronization:** For non-animated presets, changing your desktop wallpaper in Noctalia updates SDDM and GRUB without running `grub-mkconfig`. Rei, Ken, and Silvia keep their greeter videos and use their bundled still frames on desktop and GRUB.
+- **Greeter profile picture:** The Noctalia wallpaper watcher also copies your chosen `[shell] avatar_path` into SilentSDDM's account avatar when it changes. The image is cropped to a square 256px PNG; no private home-directory access is granted to SDDM. Fresh installations set this up automatically. Existing installations must update `/usr/local/bin/eva-wallpaper-sync`, `/usr/local/libexec/eva-wallpaper-install`, and their restricted `/etc/sudoers.d/eva-wallpaper-<username>` rule (the `avatar` helper argument), then restart `eva-wallpaper-sync.service`; a changed avatar appears on the next greeter session.
+
+  To enable this on an existing Eva desktop, run from the repository root:
+
+  ```bash
+  sudo install -m 755 bin/eva-wallpaper-sync /usr/local/bin/eva-wallpaper-sync
+  sudo install -o root -g root -m 755 bin/eva-wallpaper-install /usr/local/libexec/eva-wallpaper-install
+  sudo install -d -o root -g root -m 755 /usr/share/sddm/faces
+  rule="$(mktemp)"
+  printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/eva-wallpaper-install sddm, /usr/local/libexec/eva-wallpaper-install grub, /usr/local/libexec/eva-wallpaper-install avatar\n' "$(id -un)" > "$rule"
+  sudo visudo -cf "$rule" && sudo install -o root -g root -m 440 "$rule" "/etc/sudoers.d/eva-wallpaper-$(id -un)"
+  rm -f -- "$rule"
+  systemctl --user restart eva-wallpaper-sync.service
+  ```
 
 ---
 

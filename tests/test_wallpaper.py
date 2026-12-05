@@ -2,6 +2,7 @@ import io
 import json
 import os
 from pathlib import Path
+import pwd
 import runpy
 import subprocess
 import tempfile
@@ -55,14 +56,16 @@ class WallpaperTests(unittest.TestCase):
         with tempfile.NamedTemporaryFile() as wallpaper:
             self.globals["sync_sddm"] = lambda _: (False, "denied")
             self.globals["sync_grub"] = lambda _: (False, "denied")
-            with patch("sys.stdout", new=io.StringIO()):
+            with patch.dict(self.globals, {"sync_avatar": lambda: (None, "not configured")}), \
+                 patch("sys.stdout", new=io.StringIO()):
                 self.assertEqual(self.api["sync_all"](wallpaper.name), 1)
 
     def test_optional_absent_backends_are_skipped(self):
         with tempfile.NamedTemporaryFile() as wallpaper:
             self.globals["sync_sddm"] = lambda _: (None, "not configured")
             self.globals["sync_grub"] = lambda _: (None, "not configured")
-            with patch("sys.stdout", new=io.StringIO()):
+            with patch.dict(self.globals, {"sync_avatar": lambda: (None, "not configured")}), \
+                 patch("sys.stdout", new=io.StringIO()):
                 self.assertEqual(self.api["sync_all"](wallpaper.name), 0)
 
     def test_privileged_sync_passes_bytes_not_source_paths(self):
@@ -111,6 +114,44 @@ class WallpaperTests(unittest.TestCase):
         self.assertNotIn("NOPASSWD: /usr/bin/cp", source)
         self.assertNotIn("ALL ALL =", source)
         self.assertIn("visudo", source)
+        self.assertIn("/usr/local/libexec/eva-wallpaper-install avatar", source)
+
+    def test_avatar_path_comes_from_noctalia_shell_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory) / "settings.toml"
+            self.globals["NOCTALIA_SETTINGS"] = str(settings)
+            settings.write_text('[shell]\navatar_path = "/home/test/picture.png"\n')
+            self.assertEqual(self.api["get_noctalia_avatar"](), "/home/test/picture.png")
+            settings.write_text('[shell]\navatar_path = ["not a path"]\n')
+            self.assertIsNone(self.api["get_noctalia_avatar"]())
+
+    def test_avatar_is_cropped_and_sent_as_png_without_user_path(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as directory:
+            theme = Path(directory)
+            (theme / "configs").mkdir()
+            (theme / "configs/eva.conf").touch()
+            avatar = theme / "profile.jpg"
+            Image.new("RGB", (400, 200), "red").save(avatar)
+            self.globals["SDDM_THEME_DIR"] = str(theme)
+            with patch("subprocess.run") as run:
+                run.return_value = subprocess.CompletedProcess([], 0, b"", b"")
+                self.assertTrue(self.api["sync_avatar"](str(avatar))[0])
+                args, kwargs = run.call_args
+                self.assertEqual(args[0], ["sudo", "-n", "/usr/local/libexec/eva-wallpaper-install", "avatar"])
+                self.assertNotIn(str(avatar), args[0])
+                with Image.open(io.BytesIO(kwargs["input"])) as result:
+                    self.assertEqual((result.format, result.size), ("PNG", (256, 256)))
+
+    def test_watcher_syncs_avatar_even_without_wallpaper(self):
+        self.globals["get_noctalia_wallpaper"] = lambda: None
+        self.globals["avatar_signature"] = lambda: ("/home/user/avatar.png", 1, 100)
+        with patch.dict(self.globals, {"sync_avatar": lambda path: (True, path)}), \
+             patch("time.sleep", side_effect=StopIteration), patch("sys.stdout", new=io.StringIO()) as output:
+            with self.assertRaises(StopIteration):
+                self.api["watch_mode"]()
+        self.assertIn("/home/user/avatar.png", output.getvalue())
 
 
 class WallpaperInstallerTests(unittest.TestCase):
@@ -161,6 +202,19 @@ class WallpaperInstallerTests(unittest.TestCase):
     def test_rejects_wrong_image_format(self):
         with self.assertRaises(ValueError):
             self.api["validate_payload"]("grub", b"\xff\xd8\xffJPEG")
+        with self.assertRaises(ValueError):
+            self.api["validate_payload"]("avatar", b"\xff\xd8\xffJPEG")
+
+    def test_avatar_filename_is_from_sudo_uid_not_user_input(self):
+        username = pwd.getpwuid(os.getuid()).pw_name
+        with patch.dict(os.environ, {"SUDO_UID": str(os.getuid()), "SUDO_USER": "somebodyelse"}):
+            self.assertEqual(self.api["avatar_filename"](), f"{username}.face.icon")
+        with patch.dict(os.environ, {"SUDO_UID": "0"}):
+            with self.assertRaises(ValueError):
+                self.api["avatar_filename"]()
+        with patch.dict(os.environ, {"SUDO_UID": "not-an-id"}):
+            with self.assertRaises(ValueError):
+                self.api["avatar_filename"]()
 
     def test_atomic_write_does_not_follow_destination_symlink(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -187,6 +241,24 @@ class WallpaperInstallerTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"image")
             self.assertEqual(target.stat().st_mode & 0o777, 0o644)
             self.assertEqual(len(list(Path(directory).iterdir())), 1)
+
+    def test_avatar_install_cannot_replace_other_account_or_follow_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            faces = Path(directory)
+            (faces / "other.face.icon").write_bytes(b"keep")
+            (faces / "mine.face.icon").symlink_to("other.face.icon")
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                with self.assertRaises(ValueError):
+                    self.api["atomic_install"](fd, "other.face.icon", b"image", {"mine.face.icon"})
+                with self.assertRaises(ValueError):
+                    self.api["atomic_install"](fd, "mine.face.icon", b"image", {"mine.face.icon"})
+                (faces / "mine.face.icon").unlink()
+                self.api["atomic_install"](fd, "mine.face.icon", b"image", {"mine.face.icon"})
+            finally:
+                os.close(fd)
+            self.assertEqual((faces / "other.face.icon").read_bytes(), b"keep")
+            self.assertEqual((faces / "mine.face.icon").read_bytes(), b"image")
 
     def test_rejects_user_writable_directory_chain(self):
         with tempfile.TemporaryDirectory() as directory:

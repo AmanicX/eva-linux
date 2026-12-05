@@ -51,6 +51,7 @@ run_wallpaper() {
     sudo install -d -m 755 /usr/local/libexec
     sudo install -o root -g root -m 755 "${script_root}/bin/eva-wallpaper-install" /usr/local/libexec/eva-wallpaper-install
     sudo install -o root -g root -m 755 "${script_root}/bin/eva-greeter-select" /usr/local/libexec/eva-greeter-select
+    sudo install -d -o root -g root -m 755 /usr/share/sddm/faces
 
     # Replace the legacy broad cp grant, including on upgrades.
     sudo rm -f -- /etc/sudoers.d/eva-wallpaper-sync
@@ -61,7 +62,7 @@ run_wallpaper() {
         return 1
     fi
     rule_file="$(mktemp)"
-    printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/eva-wallpaper-install sddm, /usr/local/libexec/eva-wallpaper-install grub\n' \
+    printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/eva-wallpaper-install sddm, /usr/local/libexec/eva-wallpaper-install grub, /usr/local/libexec/eva-wallpaper-install avatar\n' \
         "${sync_user}" > "${rule_file}"
     if ! sudo visudo -cf "${rule_file}"; then
         rm -f -- "${rule_file}"
@@ -76,7 +77,7 @@ run_wallpaper() {
     mkdir -p "${HOME}/.config/systemd/user"
     cat << 'UNIT' > "${HOME}/.config/systemd/user/eva-wallpaper-sync.service"
 [Unit]
-Description=Eva Linux Noctalia Wallpaper Synchronizer
+Description=Eva Linux Noctalia Wallpaper and Greeter Avatar Synchronizer
 After=graphical-session.target
 PartOf=graphical-session.target
 
