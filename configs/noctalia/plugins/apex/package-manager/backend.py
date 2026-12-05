@@ -42,6 +42,9 @@ POPULAR = (
 )
 NAME = re.compile(r"^[a-zA-Z0-9@._+:-]{1,120}$")
 WEBAPP_ID = re.compile(r"^apex-webapp-([a-f0-9]{16})[.]desktop$")
+LEGACY_WEBAPP = re.compile(r'Exec=helium-browser --app="([^"]+)"')
+WEBAPP_BROWSER = re.compile(r'Exec=[^ ]+/eva-webapp-browser "([^"]+)"')
+WEBKIT_WEBAPP = re.compile(r'Exec=[^ ]+/eva-webapp --id=[a-f0-9]{16} --url="([^"]+)"')
 ACTIVE_CHILD = None
 
 
@@ -87,6 +90,33 @@ def webapps():
         if name:
             entries.append({"name": name, "subtitle": path.name})
     return sorted(entries, key=lambda row: row["name"].casefold())
+
+
+def webapp_exec(url):
+    launcher = Path.home() / ".local/bin/eva-webapp-browser"
+    return f'Exec={launcher} "{url.replace("%", "%%")}"'
+
+
+def migrate_webapps():
+    """Change only known Eva-owned shortcuts, preserving originals for recovery."""
+    for path in webapp_dir().glob("apex-webapp-*.desktop"):
+        if not WEBAPP_ID.fullmatch(path.name) or path.is_symlink() or not path.is_file():
+            continue
+        content = path.read_text(encoding="utf-8")
+        if "X-Apex-Managed=true" not in content.splitlines():
+            continue
+        original = next((line for line in content.splitlines() if line.startswith("Exec=")), "")
+        match = LEGACY_WEBAPP.fullmatch(original) or WEBKIT_WEBAPP.fullmatch(original)
+        if not match:
+            continue
+        url = check_url(match.group(1).replace("%%", "%"))
+        backup = path.with_suffix(".desktop.browser-backup")
+        if not backup.exists():
+            with backup.open("x", encoding="utf-8") as saved:
+                saved.write(content)
+        temp = path.with_suffix(".desktop.tmp")
+        temp.write_text(content.replace(original, webapp_exec(url), 1), encoding="utf-8")
+        temp.replace(path)
 
 
 def check_url(url):
@@ -196,7 +226,7 @@ def refresh_managed_icon(entry_id):
     if "Icon=web-browser" not in content.splitlines():
         return False
     exec_line = next((line for line in content.splitlines() if line.startswith("Exec=")), "")
-    exec_match = re.fullmatch(r'Exec=helium-browser --app="([^"]+)"', exec_line)
+    exec_match = WEBAPP_BROWSER.fullmatch(exec_line) or LEGACY_WEBAPP.fullmatch(exec_line)
     if not exec_match:
         return False
     icon_data = fetch_favicon(check_url(exec_match.group(1).replace("%%", "%")))
@@ -261,7 +291,7 @@ def apply(mode, category, name, extra, custom_icon=""):
         with path.open("x", encoding="utf-8") as entry:
             entry.write(
                 "[Desktop Entry]\nType=Application\n"
-                f'Name={name}\nExec=helium-browser --app="{url.replace("%", "%%")}"\n'
+                f"Name={name}\n{webapp_exec(url)}\n"
                 f"Icon={icon_name}\nTerminal=false\nCategories=Network;WebBrowser;\n"
                 "X-Apex-Managed=true\n"
             )

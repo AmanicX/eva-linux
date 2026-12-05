@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## v2.6.2 — Launcher and customization providers
+
+- Group Windows app creation/removal under `/packager install winexe` and `/packager remove winexe`; replace the standalone `/greeter` and `/winexe` launcher prefixes with `/customization greeter` and `/customization terminal`. Browse, preview, and explicitly choose packaged Oh My Posh themes for new Zsh sessions.
+- Ask Niri clients to omit redundant client-side titlebars where supported; apps that draw their own frames remain app-specific.
+- Add a tested Spotify-only frameless CEF shim source and version-guarded launcher; the user-local override is opt-in, not installed on other systems.
+- Offer Spotify as an optional installer package with a No default.
+- Launch package-manager web apps in the default browser: app mode for Chromium-family browsers, normal windows for others. Back up and migrate only provider-owned shortcuts; abandon the incompatible WebKit renderer and its prewarm service.
+- To upgrade an existing installation, run `bin/eva-noctalia-package-manager-install` and restart Noctalia. The terminal selector updates only Eva's original Zsh prompt block; custom Zsh configs need to reference `~/.config/ohmyposh/current.omp.json` explicitly. Existing browser and Wine data are preserved.
 
 ## v2.6.1 — Windows launcher fixes
 

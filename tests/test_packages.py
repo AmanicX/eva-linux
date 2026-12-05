@@ -15,6 +15,27 @@ step_error() { echo "$*" >&2; }
 
 
 class PackageTests(unittest.TestCase):
+    def test_spotify_is_opt_in_and_uses_aur_if_not_in_repos(self):
+        base = """
+            source modules/05-desktop-packages.sh
+            AUR_HELPER=aur_helper
+            pacman() { return 1; }
+            aur_helper() { echo "AUR $*"; }
+            sudo() { echo "PACMAN $*"; }
+        """ + LOGGING
+        declined = subprocess.run(
+            ["bash", "-c", base + '\nask_confirm() { [[ "$2" == y ]]; }\ninstall_optional_spotify\n'],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(declined.returncode, 0, declined.stderr)
+        self.assertNotIn("AUR ", declined.stdout)
+        accepted = subprocess.run(
+            ["bash", "-c", base + "\nask_confirm() { return 0; }\ninstall_optional_spotify\n"],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertIn("AUR -S --needed --noconfirm spotify", accepted.stdout)
+
     def test_nvidia_install_passes_headers_and_checks_module_builds(self):
         script = """
             source modules/05-desktop-packages.sh

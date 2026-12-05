@@ -86,6 +86,10 @@ hotkey-overlay {
     skip-at-startup
 }
 
+// Ask apps to omit extra client-side titlebars when they support it.
+// Apps that explicitly require client-side decorations can retain them.
+prefer-no-csd
+
 screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
 
 animations {

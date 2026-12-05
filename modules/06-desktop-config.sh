@@ -9,7 +9,9 @@ install_shell_config() {
     local script_root
     script_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd -P)"
     mkdir -p "${HOME}/.config/ohmyposh"
-    cp -- "${script_root}/configs/ohmyposh/1_shell.omp.json" "${HOME}/.config/ohmyposh/1_shell.omp.json"
+    if [[ ! -e "${HOME}/.config/ohmyposh/1_shell.omp.json" && ! -L "${HOME}/.config/ohmyposh/1_shell.omp.json" ]]; then
+        cp -- "${script_root}/configs/ohmyposh/1_shell.omp.json" "${HOME}/.config/ohmyposh/1_shell.omp.json"
+    fi
     if [[ ! -e "${HOME}/.zshrc" && ! -L "${HOME}/.zshrc" ]]; then
         cp -- "${script_root}/configs/zsh/zshrc" "${HOME}/.zshrc"
         step_success "Eva Zsh configuration installed"

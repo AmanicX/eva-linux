@@ -6,20 +6,21 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source_dir="${root}/configs/noctalia/plugins/apex/package-manager"
 greeter_dir="${root}/configs/noctalia/plugins/apex/greeter"
 winexe_dir="${root}/configs/noctalia/plugins/apex/winexe"
+customization_dir="${root}/configs/noctalia/plugins/apex/customization"
 portal_config="${root}/configs/xdg-desktop-portal/niri-portals.conf"
 config_home="${NOCTALIA_CONFIG_HOME:-${XDG_CONFIG_HOME:-${HOME}/.config}}"
 data_home="${NOCTALIA_DATA_HOME:-${XDG_DATA_HOME:-${HOME}/.local/share}}"
 config="${config_home}/noctalia/config.toml"
 plugins="${data_home}/noctalia/plugins/apex"
 
-enable_running_winexe() {
+enable_running_customization() {
     # Noctalia keeps a separate live plugin list in state/settings.toml.
     # Editing config.toml alone does not add a provider to the running shell.
     if [[ -z "${NOCTALIA_CONFIG_HOME:-}" && -z "${NOCTALIA_DATA_HOME:-}" &&
           -z "${XDG_CONFIG_HOME:-}" && -z "${XDG_DATA_HOME:-}" &&
           "${HOME}" == "$(getent passwd "$(id -u)" | cut -d: -f6)" ]] &&
           command -v noctalia >/dev/null 2>&1; then
-        noctalia msg plugins enable apex/winexe || printf 'Enable apex/winexe in Noctalia after restarting.\n' >&2
+        noctalia msg plugins enable apex/customization || printf 'Enable apex/customization in Noctalia after restarting.\n' >&2
     fi
 }
 
@@ -52,6 +53,40 @@ mkdir -p -- "${plugins}" "$(dirname -- "${config}")"
 cp -R -- "${source_dir}" "${plugins}/"
 cp -R -- "${greeter_dir}" "${plugins}/"
 cp -R -- "${winexe_dir}" "${plugins}/"
+cp -R -- "${customization_dir}" "${plugins}/"
+python3 - "${HOME}/.zshrc" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+old = '''if command -v oh-my-posh >/dev/null 2>&1 &&
+   [[ -r "$HOME/.config/ohmyposh/1_shell.omp.json" ]]; then
+  eval "$(oh-my-posh init zsh --config "$HOME/.config/ohmyposh/1_shell.omp.json")"
+fi'''
+new = '''if command -v oh-my-posh >/dev/null 2>&1; then
+  posh_theme="$HOME/.config/ohmyposh/current.omp.json"
+  [[ -r "$posh_theme" ]] || posh_theme="$HOME/.config/ohmyposh/1_shell.omp.json"
+  [[ -r "$posh_theme" ]] && eval "$(oh-my-posh init zsh --config "$posh_theme")"
+  unset posh_theme
+fi'''
+if path.is_file() and not path.is_symlink():
+    text = path.read_text(encoding="utf-8")
+    if text.count(old) == 1:
+        path.write_text(text.replace(old, new), encoding="utf-8")
+PY
+mkdir -p -- "${HOME}/.local/bin"
+install -m 755 -- "${root}/bin/eva-webapp-browser" "${HOME}/.local/bin/eva-webapp-browser"
+python3 - "${plugins}/package-manager" <<'PY'
+import importlib.util
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1]) / "backend.py"
+spec = importlib.util.spec_from_file_location("eva_package_manager", source)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.migrate_webapps()
+PY
 # Do not overwrite a custom portal preference: the user may have another
 # picker configured. New Eva profiles use Luciole's FileChooser portal.
 if [[ ! -e "${config_home}/xdg-desktop-portal/niri-portals.conf" ]]; then
@@ -69,7 +104,7 @@ path = Path(sys.argv[1])
 original = path.read_text(encoding="utf-8")
 config = tomllib.loads(original)
 enabled = config["plugins"]["enabled"]
-missing = [name for name in ("apex/greeter", "apex/winexe") if name not in enabled]
+missing = [name for name in ("apex/greeter", "apex/winexe", "apex/customization") if name not in enabled]
 if missing:
     match = re.search(r'(?m)^\[plugins\]\n(?:[^\[]*?\n)*?enabled = (\[[^\n]*\])$', original)
     if not match or "apex/package-manager" not in enabled:
@@ -80,7 +115,7 @@ if missing:
     path.write_text(updated, encoding="utf-8")
 PY
     printf 'Eva Noctalia package manager updated in %s\n' "${config}"
-    enable_running_winexe
+    enable_running_customization
     exit 0
 fi
 python3 - "${config}" "${plugins}" <<'PY'
@@ -109,7 +144,7 @@ if "panel" not in config.get("shell", {}):
         'borders = true\nborder_color = "primary"\nborder_width = 2.0'
     )
 sections.append(
-    '[plugins]\nenabled = ["apex/package-manager", "apex/greeter", "apex/winexe"]\nauto_update = "none"\n\n'
+    '[plugins]\nenabled = ["apex/package-manager", "apex/greeter", "apex/winexe", "apex/customization"]\nauto_update = "none"\n\n'
     '[[plugins.source]]\nname = "eva-local"\nkind = "path"\n'
     f"location = {json.dumps(str(source))}\nenabled = true\n\n"
     '[plugin_settings."apex/package-manager"]\nenable_changes = true'
@@ -118,4 +153,4 @@ path.write_text(original.rstrip() + "\n\n" + "\n\n".join(sections) + "\n", encod
 tomllib.loads(path.read_text(encoding="utf-8"))
 PY
 printf 'Eva Noctalia package manager installed in %s\n' "${config}"
-enable_running_winexe
+enable_running_customization

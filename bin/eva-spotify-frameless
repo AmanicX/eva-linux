@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Only preload the shim with the exact libcef build against which it was tested.
+set -euo pipefail
+lib="${XDG_DATA_HOME:-$HOME/.local/share}/eva-spotify/frameless.so"
+expected="${lib%.so}.build-id"
+cef=/opt/spotify/libcef.so
+if [[ -r "$lib" && -r "$expected" && -r "$cef" ]] && command -v readelf >/dev/null; then
+    build_id=$(readelf -n "$cef" 2>/dev/null | sed -n 's/^[[:space:]]*Build ID: //p' | head -n 1)
+    if [[ -n "$build_id" && "$build_id" == "$(<"$expected")" ]]; then
+        export LD_PRELOAD="${lib}${LD_PRELOAD:+:$LD_PRELOAD}"
+    fi
+fi
+exec /usr/bin/spotify "$@"

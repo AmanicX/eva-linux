@@ -1,6 +1,6 @@
-# `/winexe` (v2.6.1)
+# Windows apps (introduced in v2.6.1)
 
-`/winexe` offers Add and Remove. `/winexe add` opens a GTK window to select an existing Windows `.exe`.
+Use `/packager install winexe` to open a GTK window and select an existing Windows `.exe`.
 Executable and custom icon browsing use Luciole's FileChooser portal on Eva's
 Niri desktop; the GNOME portal and its Nautilus dependency are retained for
 other desktop capabilities such as screen sharing.
@@ -28,7 +28,7 @@ test, cancellation, failed setup, or declined confirmation must create no
 launcher entry. Never execute untrusted `.exe` files without the user's
 explicit test action.
 
-`/winexe remove` searches only managed launcher entries. After a confirmation
+`/packager remove winexe` searches only managed launcher entries. After a confirmation
 window, it removes the desktop shortcut and its managed metadata/icon. It
 does not delete the original executable or the dedicated Wine prefix (including
 saves), so removing a shortcut does not destroy application data. On Eva's Niri

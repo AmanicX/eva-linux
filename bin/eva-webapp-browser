@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Launch an Eva web shortcut with the user's default browser.
+# Chromium-family browsers support --app; others open the URL normally.
+set -euo pipefail
+
+url="${1:-}"
+if [[ "${url}" != https://* ]]; then
+    printf 'Eva web apps require an HTTPS URL.\n' >&2
+    exit 2
+fi
+
+browser="$(xdg-settings get default-web-browser 2>/dev/null || true)"
+case "${browser}" in
+    helium.desktop) executable=helium-browser ;;
+    chromium.desktop) executable=chromium ;;
+    google-chrome.desktop|google-chrome-stable.desktop) executable=google-chrome-stable ;;
+    brave-browser.desktop) executable=brave-browser ;;
+    vivaldi-stable.desktop) executable=vivaldi-stable ;;
+    microsoft-edge.desktop|microsoft-edge-stable.desktop) executable=microsoft-edge-stable ;;
+    *) executable="" ;;
+esac
+
+if [[ -n "${executable}" ]] && command -v "${executable}" >/dev/null 2>&1; then
+    exec "${executable}" --app="${url}"
+fi
+exec xdg-open "${url}"

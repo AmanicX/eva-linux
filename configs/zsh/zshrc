@@ -15,9 +15,11 @@ compinit
 zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
 
-if command -v oh-my-posh >/dev/null 2>&1 &&
-   [[ -r "$HOME/.config/ohmyposh/1_shell.omp.json" ]]; then
-  eval "$(oh-my-posh init zsh --config "$HOME/.config/ohmyposh/1_shell.omp.json")"
+if command -v oh-my-posh >/dev/null 2>&1; then
+  posh_theme="$HOME/.config/ohmyposh/current.omp.json"
+  [[ -r "$posh_theme" ]] || posh_theme="$HOME/.config/ohmyposh/1_shell.omp.json"
+  [[ -r "$posh_theme" ]] && eval "$(oh-my-posh init zsh --config "$posh_theme")"
+  unset posh_theme
 fi
 
 [[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]] &&

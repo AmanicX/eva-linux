@@ -52,6 +52,23 @@ verify_nvidia_modules() {
     (( count > 0 ))
 }
 
+install_optional_spotify() {
+    if pacman -Qq spotify >/dev/null 2>&1; then
+        step_info "Spotify is already installed."
+        return 0
+    fi
+    if ! ask_confirm "Install Spotify (proprietary music player)?" "n"; then
+        step_info "Spotify installation skipped."
+        return 0
+    fi
+    if pacman -Si spotify >/dev/null 2>&1; then
+        sudo pacman -S --needed --noconfirm spotify
+    else
+        "${AUR_HELPER}" -S --needed --noconfirm spotify
+    fi
+    step_success "Spotify installed"
+}
+
 run_desktop_packages() {
     step_header 6 14 "Core Desktop Packages & Dependencies"
     export INSTALL_NVIDIA_DKMS=0
@@ -209,5 +226,6 @@ run_desktop_packages() {
         "${AUR_HELPER}" -S --needed --noconfirm "${aur_packages[@]}"
     fi
 
+    install_optional_spotify
     step_success "All desktop packages and dependencies are installed"
 }

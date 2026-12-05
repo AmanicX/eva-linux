@@ -1,4 +1,4 @@
-<h1 align="center">✦ Eva Linux v2.6.1</h1>
+<h1 align="center">✦ Eva Linux v2.6.2</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -22,19 +22,24 @@
 
 **Eva Linux is NOT an ISO.** It is a modular, script-based desktop setup installer.
 
-**v2.6 introduced `/winexe`**, which tests a Windows `.exe` under Wine before
+**v2.6.2:** Windows apps now live under `/packager install winexe` and
+`/packager remove winexe`. Greeter presets moved to `/customization greeter`;
+`/customization terminal` previews and selects installed Oh My Posh themes.
+Web apps use the default browser. See [CHANGELOG.md](CHANGELOG.md) for the
+complete release notes and upgrade details.
+
+**v2.6 introduced Windows app support**, which tests a Windows `.exe` under Wine before
 creating an app-launcher shortcut. It detects system and user-local Wine, asks
 before installing Wine on Arch, and requires you to confirm that the test
 worked. The `.exe` and its adjacent files must remain in their original place.
 
-**v2.6.1 fixes:** `/winexe add` and
-`/winexe remove` now add and remove managed shortcuts; removal keeps the
+**v2.6.1 fixes:** Windows app install and removal add and remove managed shortcuts; removal keeps the
 original `.exe` and Wine saves. The dialogs float and close on success, and
 the executable/icon pickers use Luciole's file-chooser portal on Niri.
 Nautilus remains installed as a dependency of the GNOME portal. See
 [the workflow](docs/winexe-v2.6.md).
 
-**v2.5 adds `/greeter` preset previews and selection, and consolidates package
+**v2.5 added greeter preset previews and selection, and consolidated package
 management under `/packager`.** AUR installs support both `paru` and `yay`;
 removal uses `pacman -Rns`. The wallpaper, desktop theme, Zsh prompt, and
 Luciole additions remain included. See [CHANGELOG.md](CHANGELOG.md) for details.
@@ -64,12 +69,12 @@ Luciole additions remain included. See [CHANGELOG.md](CHANGELOG.md) for details.
 If you only want the launcher features on an existing Eva desktop, run
 `./bin/eva-noctalia-package-manager-install` and restart Noctalia. The script
 preserves an unrelated existing Noctalia plugin registry and asks you to merge
-it manually. Web apps require `helium-browser`; official operations use the
+it manually. Web apps use the default browser; official operations use the
 Noctalia polkit agent, while AUR installation requires `paru` or `yay`.
 
-`/greeter view` previews all 16 SilentSDDM presets without changing the login
+`/customization greeter view` previews all 16 SilentSDDM presets without changing the login
 screen; non-animated previews use your current Noctalia wallpaper.
-`/greeter select` opens a separate confirmation window. Default layouts
+`/customization greeter select` opens a separate confirmation window. Default layouts
 and color presets sync your desktop wallpaper to SDDM and GRUB. Rei, Ken, and
 Silvia retain their greeter videos while their still frames go to desktop and
 GRUB. Eligible color presets offer an *optional* match to the closest installed
@@ -112,9 +117,13 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 
 ### 2. Noctalia 5 Desktop Shell
 - **Capsule Top Bar:** Clean top bar displaying launcher, wallpaper selector, active window title, clock, media widgets, and hardware stats.
+- **Window decorations:** Niri requests no extra client-side titlebars when apps support it. Spotify's CEF titlebar needs a separate, optional shim (`configs/spotify/frameless.c` and `bin/eva-spotify-frameless`), built against matching CEF headers. The launcher checks the CEF build ID before loading it and falls back to unmodified Spotify after an update; remove `~/.local/share/applications/spotify.desktop` to disable the override.
+- **Optional Spotify:** The installer asks whether to install Spotify (default: No); accepting installs the package, not the CEF shim. The frameless shim is a separate, version-specific manual workaround.
+- **Web apps:** `/packager install` launches sites with the user's default browser. Chromium-family browsers use `--app` mode; other browsers open the URL normally. Browser sessions, sign-ins, and extensions remain in that browser's profile. Chromium app windows may display a browser title bar; there is no general frameless tiled-window switch. Previously managed shortcuts are backed up as `.desktop.browser-backup` when migrated.
 - **Control Center:** Unified panel for Wi-Fi, Bluetooth, Audio sinks, Night Light, Caffeine, and power modes.
 - **Material You / Community Themes:** Oasis Abyss is the default community palette; wallpaper-derived colors remain available in Noctalia Settings.
-- **Launcher package manager:** `/packager` offers Install (official, AUR, terminal, and web apps) and Remove (desktop apps, explicitly installed AUR packages, terminal apps, and managed web apps). A movable, solid confirmation window uses Noctalia's accent and authentication. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps fetch site favicons or accept a custom icon (requires `helium-browser`). `/winexe add` tests a selected `.exe` in its own Wine prefix and requires user confirmation before creating an app-launcher shortcut. `/winexe remove` removes shortcuts it created without deleting executables or Wine data. Reinstall the plugins with `bin/eva-noctalia-package-manager-install`.
+- **Launcher package manager:** `/packager` offers Install (official, AUR, terminal, web, and Windows apps) and Remove (packages, terminal, web, and Windows apps). Use `/packager install winexe` to test an `.exe` in its own Wine prefix and confirm before creating a launcher; `/packager remove winexe` removes only managed shortcuts, leaving executables and Wine data untouched. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps use the default browser. Reinstall the plugins with `bin/eva-noctalia-package-manager-install`.
+- **Customization:** `/customization greeter` previews and selects SilentSDDM presets. `/customization terminal preview` lists the installed [Oh My Posh themes](https://github.com/JanDeDobbeleer/oh-my-posh/tree/main/themes) and renders each prompt in Kitty without applying it; `/customization terminal select` opens a Preview/Apply confirmation. Apply changes the prompt in **new Zsh sessions** only. It requires Eva's managed Zsh prompt block; the provider installer upgrades that exact block when present and never replaces an unrelated `~/.zshrc`. For a custom Zsh configuration, add `oh-my-posh init zsh --config "$HOME/.config/ohmyposh/current.omp.json"` yourself. Install the `oh-my-posh` package to obtain the bundled theme collection.
 
 ### 3. Native Keybind Cheatsheet & Live Editor
 <p align="center">

@@ -44,6 +44,32 @@ class ShellConfigTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("oh-my-posh init zsh", (Path(directory) / ".zshrc").read_text())
+            self.assertIn("ohmyposh/current.omp.json", (Path(directory) / ".zshrc").read_text())
+
+    def test_provider_installer_upgrades_only_managed_prompt_block(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            old = (ROOT / "configs/zsh/zshrc").read_text().replace(
+                '''if command -v oh-my-posh >/dev/null 2>&1; then
+  posh_theme="$HOME/.config/ohmyposh/current.omp.json"
+  [[ -r "$posh_theme" ]] || posh_theme="$HOME/.config/ohmyposh/1_shell.omp.json"
+  [[ -r "$posh_theme" ]] && eval "$(oh-my-posh init zsh --config "$posh_theme")"
+  unset posh_theme
+fi''',
+                '''if command -v oh-my-posh >/dev/null 2>&1 &&
+   [[ -r "$HOME/.config/ohmyposh/1_shell.omp.json" ]]; then
+  eval "$(oh-my-posh init zsh --config "$HOME/.config/ohmyposh/1_shell.omp.json")"
+fi''',
+            )
+            (home / ".zshrc").write_text(old + "\n# personal alias\n")
+            result = subprocess.run(
+                ["bash", str(ROOT / "bin/eva-noctalia-package-manager-install")],
+                env={"HOME": directory, "PATH": "/usr/bin:/bin"}, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            updated = (home / ".zshrc").read_text()
+            self.assertIn("ohmyposh/current.omp.json", updated)
+            self.assertIn("# personal alias", updated)
 
     def test_current_palette_is_shipped_with_portable_settings(self):
         settings = (ROOT / "configs/noctalia/settings.toml").read_text()
@@ -63,7 +89,7 @@ class ShellConfigTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             config = tomllib.loads((Path(directory) / ".config/noctalia/config.toml").read_text())
             self.assertEqual(config["plugins"]["enabled"], [
-                "apex/package-manager", "apex/greeter", "apex/winexe"
+                "apex/package-manager", "apex/greeter", "apex/winexe", "apex/customization"
             ])
             self.assertTrue(config["shell"]["polkit_agent"])
             self.assertEqual(config["shell"]["panel"]["transparency_mode"], "solid")
@@ -72,6 +98,10 @@ class ShellConfigTests(unittest.TestCase):
             self.assertTrue((plugin / "backend.py").is_file())
             self.assertTrue((plugin / "installer_window.py").is_file())
             self.assertTrue((plugin / "packager.luau").is_file())
+            provider = (plugin / "provider.luau").read_text()
+            self.assertIn('id = "winexe"', provider)
+            self.assertIn('winexeDir() .. "window.py"', provider)
+            self.assertIn('winexeDir() .. "backend.py"', provider)
             manifest = (plugin / "plugin.toml").read_text()
             self.assertIn('prefix = "packager"', manifest)
             self.assertNotIn('prefix = "install"', manifest)
@@ -79,6 +109,14 @@ class ShellConfigTests(unittest.TestCase):
             self.assertFalse((plugin / "confirm.luau").exists())
             self.assertTrue((plugin.parent / "greeter/greeter.luau").is_file())
             self.assertTrue((plugin.parent / "winexe/portal_chooser.py").is_file())
+            self.assertTrue((plugin.parent / "customization/terminal_theme.py").is_file())
+            self.assertIn('prefix = "customization"', (plugin.parent / "customization/plugin.toml").read_text())
+            customization = (plugin.parent / "customization/customization.luau").read_text()
+            self.assertIn('query = "greeter "', customization)
+            self.assertIn('query = "terminal "', customization)
+            self.assertNotIn("[[launcher_provider]]", (plugin.parent / "greeter/plugin.toml").read_text())
+            self.assertNotIn("[[launcher_provider]]", (plugin.parent / "winexe/plugin.toml").read_text())
+            self.assertTrue((Path(directory) / ".local/bin/eva-webapp-browser").is_file())
             portal = Path(directory) / ".config/xdg-desktop-portal/niri-portals.conf"
             self.assertIn("FileChooser=luciole;gtk;", portal.read_text())
             again = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
@@ -93,7 +131,7 @@ class ShellConfigTests(unittest.TestCase):
             path = Path(directory) / ".config/noctalia/config.toml"
             self.assertEqual(subprocess.run(["bash", str(script)], env=env).returncode, 0)
             original = path.read_text().replace(
-                'enabled = ["apex/package-manager", "apex/greeter", "apex/winexe"]',
+                'enabled = ["apex/package-manager", "apex/greeter", "apex/winexe", "apex/customization"]',
                 'enabled = ["apex/package-manager"]',
             )
             path.write_text(original + '\n[extra]\ncustom = "preserved"\n')
@@ -101,7 +139,7 @@ class ShellConfigTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             config = tomllib.loads(path.read_text())
             self.assertEqual(config["plugins"]["enabled"], [
-                "apex/package-manager", "apex/greeter", "apex/winexe"
+                "apex/package-manager", "apex/greeter", "apex/winexe", "apex/customization"
             ])
             self.assertEqual(config["extra"]["custom"], "preserved")
 
@@ -109,6 +147,18 @@ class ShellConfigTests(unittest.TestCase):
         settings = (ROOT / "configs/noctalia/settings.toml").read_text()
         self.assertIn("wallpaperflare.com_wallpaper(22).jpg", settings)
         self.assertTrue((ROOT / "assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg").is_file())
+
+    def test_niri_requests_no_extra_client_side_titlebars(self):
+        config = (ROOT / "configs/niri/config.kdl").read_text()
+        self.assertIn("\nprefer-no-csd\n", config)
+
+    def test_spotify_launcher_checks_cef_before_preloading(self):
+        launcher = ROOT / "bin/eva-spotify-frameless"
+        result = subprocess.run(["bash", "-n", str(launcher)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        script = launcher.read_text()
+        self.assertIn('"$build_id" == "$(<"$expected")"', script)
+        self.assertIn('exec /usr/bin/spotify "$@"', script)
 
 
 if __name__ == "__main__":

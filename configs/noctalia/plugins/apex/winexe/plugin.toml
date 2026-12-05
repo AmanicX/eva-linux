@@ -6,10 +6,3 @@ author = "apex"
 description = "Test and register Windows executables with Wine."
 icon = "brand-windows"
 dependencies = ["python3", "python-gobject", "gtk4", "python-pillow"]
-
-[[launcher_provider]]
-id = "winexe"
-entry = "winexe.luau"
-prefix = "winexe"
-glyph = "brand-windows"
-debounce_ms = 150
